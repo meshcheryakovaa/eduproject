@@ -60,3 +60,28 @@ th.semester.spring{background:#e3efe8}
 #table th.num.has-graph-week{padding:3px 4px;min-width:38px}
 .week-number{display:inline-flex;justify-content:center;align-items:center;width:27px;height:26px;border:1.5px solid #94a3b8;border-radius:4px;box-shadow:inset 0 0 0 1px #17283a35;font-variant-numeric:tabular-nums;font-weight:650;font-size:12px}
 .graph-preview-weeks{display:flex;flex-wrap:wrap;gap:4px}
+
+/* Spreadsheet interaction: selection is independent of text inputs. */
+.save-bar{display:flex;align-items:center;gap:10px;padding:4px 6px;min-height:36px;border:1px solid var(--line);border-radius:4px;background:var(--white)}
+.save-bar button{display:inline-flex;align-items:center;gap:6px;padding:5px 12px;font-size:12px}
+.save-bar svg{width:15px;height:15px}
+#saveCount{font-size:12px;color:var(--muted)}
+#saveCount.has-unsaved{color:#a65b00;font-weight:650}
+[data-theme=dark] #saveCount.has-unsaved{color:#fbbf24}
+.save-hint{margin-left:auto;font-size:11px;color:var(--muted)}
+#tablewrap:focus{outline:none}
+#tablewrap:focus-visible{outline:1px solid var(--accent)}
+#table tbody td[data-grid-key]{cursor:cell;user-select:none;position:relative}
+#table tbody td.disc[data-grid-key]{position:sticky}
+#table tbody td[data-grid-key] input{pointer-events:none;user-select:none;cursor:inherit}
+#table tbody td.graph-locked[data-grid-key]{cursor:not-allowed}
+#table tbody td.grid-unsaved:after,#table tbody td.grid-pending:after{content:'';position:absolute;inset:0;pointer-events:none;background:#f59e0b26;box-shadow:inset 0 0 0 1px #d97706}
+#table tbody td.grid-unsaved:before,#table tbody td.grid-pending:before{content:'';position:absolute;right:0;top:0;width:0;height:0;border-top:7px solid #d97706;border-left:7px solid transparent;z-index:1;pointer-events:none}
+#table tbody td.grid-range{outline:1px solid #2986bf;outline-offset:-1px}
+#table tbody td.grid-range:not(.grid-unsaved):not(.grid-pending):after{content:'';position:absolute;inset:0;background:#2986bf26;pointer-events:none}
+#table tbody td.grid-active{outline:2px solid #1273b5;outline-offset:-2px;z-index:1}
+#table tbody td.disc.grid-active{z-index:3}
+[data-theme=dark] #table tbody td.grid-range{outline-color:#65b8f1}
+[data-theme=dark] #table tbody td.grid-active{outline-color:#8acbff}
+input.grid-unsaved{box-shadow:inset 0 0 0 2px #d97706}
+@media(max-width:720px){.save-hint{display:none}}

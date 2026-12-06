@@ -50,6 +50,9 @@ jobs:
         run: |
           mkdir -p _site
           cp index.html apps.js .nojekyll _site/
+          # Invalidate the cached registry whenever apps.js changes.
+          registry_hash=$(sha256sum apps.js | cut -c1-12)
+          sed -i -E "s@src=\"\./apps\.js(\?v=[^\"]*)?\"@src=\"./apps.js?v=${registry_hash}\"@" _site/index.html
           cp -R assets apps shared _site/
           rm -rf _site/apps/_template
           cp dist/edugraph.html _site/apps/edugraph/index.html

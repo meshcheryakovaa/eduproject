@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EduProject — каталог приложений</title>
+<link rel="stylesheet" href="./assets/portal.css">
+</head>
+<body>
+<header><div class="wrap"><a class="brand" href="./">EduProject</a><span>Образовательные инструменты</span><button id="theme" type="button" aria-label="Переключить тему">Тема</button></div></header>
+<main class="wrap">
+<p class="eyebrow">Рабочее пространство</p>
+<h1>Мини-приложения</h1>
+<p class="lead">Независимые инструменты для образовательных задач.</p>
+<label for="search">Поиск приложений</label>
+<input id="search" type="search" placeholder="Название или описание" autocomplete="off">
+<p id="count" role="status"></p>
+<section id="catalog" aria-label="Каталог приложений"></section>
+<p id="empty" class="empty" hidden></p>
+</main>
+<footer class="wrap">EduProject · <a href="https://github.com/meshcheryakovaa/eduproject">GitHub</a></footer>
+<script src="./apps.js"></script>
+<script>
+const catalog=document.querySelector('#catalog'), search=document.querySelector('#search'), empty=document.querySelector('#empty'), count=document.querySelector('#count');
+function render(){
+ const q=search.value.trim().toLowerCase();
+ const apps=window.EDUPROJECT_APPS.filter(a=>/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(a.id) && [a.name,a.description,a.id].join(' ').toLowerCase().includes(q));
+ catalog.replaceChildren();
+ count.textContent='Приложений: '+apps.length;
+ empty.hidden=apps.length!==0;
+ empty.textContent=q?'По запросу ничего не найдено.':'Каталог пока пуст. Новые приложения появятся после регистрации в apps.js.';
+ for(const app of apps){
+  const a=document.createElement('a');a.className='app';a.href='./apps/'+app.id+'/';
+  const h=document.createElement('h2');h.textContent=app.name;
+  const p=document.createElement('p');p.textContent=app.description;
+  const s=document.createElement('span');s.textContent='Открыть →';
+  a.append(h,p,s);catalog.append(a);
+ }
+}
+search.addEventListener('input',render);render();
+const root=document.documentElement;
+try {const saved=localStorage.getItem('eduproject:portal:theme');if(saved==='light'||saved==='dark')root.dataset.theme=saved;}catch{}
+document.querySelector('#theme').addEventListener('click',()=>{
+ const dark=root.dataset.theme?root.dataset.theme==='dark':matchMedia('(prefers-color-scheme: dark)').matches;
+ root.dataset.theme=dark?'light':'dark';
+ try{localStorage.setItem('eduproject:portal:theme',root.dataset.theme);}catch{}
+});
+</script>
+</body></html>

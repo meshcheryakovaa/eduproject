@@ -29,3 +29,20 @@
 [data-theme=dark] tr.total td{background:#304657!important;color:#dce8f3}[data-theme=dark] tr.total td.num input.filled{background:transparent;color:inherit}
 [data-theme=dark] th.calc-row{background:#253e38;color:#a6e2c6}[data-theme=dark] td.calc-row{background:#203a34!important;color:#a6e2c6}[data-theme=dark] .calc-row.diff.mismatch{background:#492e31!important;color:#ffb1a8}[data-theme=dark] tr.calc-total td{background:#29443c!important;color:#a6e2c6;border-top-color:#547e6c}[data-theme=dark] tr.calc-total td.out-range{color:#94a99f}
 [data-theme=dark] .notice{background:#382f21;border-color:#675433;color:#f0d195}[data-theme=dark] .status-error,[data-theme=dark] #storageIndicator[data-state=error]{color:#ffaaa0}[data-theme=dark] .status-ok{color:#a6e2c6}[data-theme=dark] dialog::backdrop{background:#0009}
+
+/* Calendar constraints take precedence over feature row colors. */
+#table td.num.graph-locked,#table th.num.graph-locked{background:#e2e8f0!important;color:#64748b!important}
+#table td.num.graph-locked input{background:#e2e8f0!important;color:#64748b!important;cursor:not-allowed}
+#table td.num.graph-conflict,#table td.num.graph-conflict input{background:#fee2e2!important;color:#991b1b!important;cursor:text;box-shadow:inset 0 0 0 1px #dc2626}
+#table td.num.graph-partial,#table th.num.graph-partial{background-image:repeating-linear-gradient(135deg,transparent 0,transparent 5px,#d977062b 5px,#d977062b 7px)!important}
+[data-theme="dark"] #table td.num.graph-locked,[data-theme="dark"] #table td.num.graph-locked input,[data-theme="dark"] #table th.num.graph-locked{background:#273442!important;color:#a6b3c2!important}
+[data-theme="dark"] #table td.num.graph-conflict,[data-theme="dark"] #table td.num.graph-conflict input{background:#572b32!important;color:#fecaca!important}
+#graphToggle.graph-active{outline:2px solid #3996c5;outline-offset:-3px}
+.graph-settings{display:grid;gap:10px;max-width:680px}
+.graph-settings label{display:grid;gap:4px}
+.graph-settings select,.graph-settings input[type=number]{max-width:100%;padding:7px;border:1px solid var(--line);border-radius:5px}
+.graph-settings p{margin:0;overflow-wrap:anywhere}
+.graph-settings button{justify-self:start}
+.graph-code-box{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:8px}
+.graph-code-box fieldset{min-width:0;border:1px solid var(--line);border-radius:6px;padding:8px}
+.graph-code-box label{display:flex;align-items:center;font-size:12px}

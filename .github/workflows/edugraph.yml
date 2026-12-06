@@ -1,4 +1,4 @@
-name: Build EduGraph and deploy EduProject
+name: Build mini-apps and deploy EduProject
 
 on:
   push:
@@ -23,16 +23,28 @@ jobs:
           python3 apps/edugraph/build.py --check
           node --check apps/edugraph/src/theme.js
           node --check apps/edugraph/src/app.js
+          python3 apps/eduplan/build.py --check
+          node --check apps/eduplan/src/app.js
+          node --check apps.js
           python3 -m json.tool apps/edugraph/calendar_template.json > /dev/null
       - name: Build standalone HTML
         run: |
           python3 apps/edugraph/build.py --output dist/edugraph.html
           cp apps/edugraph/calendar_template.json dist/
+          python3 apps/eduplan/build.py --output dist/eduplan.html
       - name: Upload standalone application
         uses: actions/upload-artifact@v4
         with:
           name: EduGraph-standalone
-          path: dist/
+          path: |
+            dist/edugraph.html
+            dist/calendar_template.json
+          if-no-files-found: error
+      - name: Upload EduPlan standalone application
+        uses: actions/upload-artifact@v4
+        with:
+          name: EduPlan-standalone
+          path: dist/eduplan.html
           if-no-files-found: error
       - name: Prepare Pages site
         run: |
@@ -42,6 +54,8 @@ jobs:
           rm -rf _site/apps/_template
           cp dist/edugraph.html _site/apps/edugraph/index.html
           cp dist/edugraph.html _site/apps/edugraph/edugraph.html
+          cp dist/eduplan.html _site/apps/eduplan/index.html
+          cp dist/eduplan.html _site/apps/eduplan/eduplan.html
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:

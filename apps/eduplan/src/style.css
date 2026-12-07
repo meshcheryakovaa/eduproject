@@ -191,3 +191,29 @@ input.grid-unsaved{box-shadow:inset 0 0 0 2px #d97706}
 [data-theme=dark] .load-edit-table td.graph-locked{background:#273442!important;color:#a6b3c2!important}
 [data-theme=dark] .load-edit-table td.graph-conflict{background:#572b32!important;color:#fecaca!important}
 .load-tablewrap:focus{outline:none}.load-tablewrap:focus-visible{outline:1px solid var(--accent)}
+
+/* Issues navigator */
+#warning{width:100%;text-align:left;white-space:normal;font-weight:600;cursor:pointer}
+#warning:hover:not(:disabled){filter:brightness(.97)}
+#warning.has-errors{border-color:#d4a19a;background:#fff0eb;color:#9d3427}
+[data-theme=dark] #warning.has-errors{background:#462e30;border-color:#805053;color:#ffbbb1}
+#issuesDialog{width:min(920px,94vw);max-width:94vw;max-height:90dvh;padding:16px;background:var(--white);color:var(--ink)}
+.issues-head{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.issues-head h3{margin:0 0 6px}
+.issues-tools{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 6px}
+.issues-tools input{flex:1;min-width:180px;border:1px solid var(--line);border-radius:5px;background:var(--white);color:var(--ink);padding:7px 9px}
+.issue-list{max-height:54dvh;overflow:auto;display:grid;gap:6px;margin-top:8px;padding-right:4px}
+.issue-entry{border:1px solid var(--line);border-left:3px solid #c9973e;border-radius:4px;padding:8px 10px;background:var(--white)}
+.issue-entry.error{border-left-color:#c94c42}
+.issue-entry-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.issue-level{font-size:11px;font-weight:650;color:#9a6517}
+.issue-entry.error .issue-level{color:#b94135}
+[data-theme=dark] .issue-level{color:#e6bc75}
+[data-theme=dark] .issue-entry.error .issue-level{color:#ffb4a9}
+.issue-entry p{margin:4px 0 6px;font-size:12px;overflow-wrap:anywhere}
+.issue-entry a{font-size:12px;font-weight:650;color:var(--accent)}
+[data-theme=dark] .issue-entry a{color:#8acbff}
+.issue-source span{display:block;white-space:pre}
+.issue-source-target{background:#eebd553c;outline:1px solid #c9973e}
+#table tbody td.issue-target{animation:issue-cell-flash 1.8s ease-out}
+@keyframes issue-cell-flash{0%,30%{box-shadow:inset 0 0 0 3px #f59e0b;background:#ffca6266!important}100%{box-shadow:none}}

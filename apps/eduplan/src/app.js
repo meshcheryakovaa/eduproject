@@ -180,9 +180,53 @@ function stageGridEdits(cells,value,clear,getLine,getGroup,isAllowed){
   return {changes,groups,skipped,changed};
 }
 
+/* Diagnostics report facts without guessing the accounting rules for streams/subgroups. */
+function collectPlanIssues(plan,graphLookup=()=>null){
+  const out=[],lines=plan.lines;
+  const text=i=>lines[i].text;
+  for(const g of plan.groups){
+    const balance=g.totals.find(i=>/баланс/i.test(field(text(i),'disc')))??g.totals[0];
+    for(const w of [...g.warnings].filter(w=>Number.isInteger(w)&&w>=0&&w<N).sort((a,b)=>a-b)){
+      const i=balance??g.rows[0]??null;
+      const raw=g.rows.reduce((n,id)=>n+(Number(week(text(id),w))||0),0);
+      const totals=g.totals.map(id=>field(text(id),'disc')+': '+week(text(id),w)).join('; ');
+      out.push({kind:'balance',severity:'warning',group:g.name,header:g.header,i,k:String(w),week:w+1,
+        title:'Требуется проверка исходных итогов',
+        description:'Неделя '+(w+1)+'. После редактирования дисциплин итог отмечен для проверки. '+(totals?'Исходные итоги: '+totals+'. ':'Итоговая строка не найдена. ')+'Сумма строк дисциплин: '+raw+' пар. Подгруппы и потоки могут учитываться иначе; автоматический пересчёт не применяется.'});
+    }
+    for(const i of [...g.rows,...g.totals]){
+      const l=text(i),disc=field(l,'disc'),isTotal=g.totals.includes(i);
+      if(!isTotal){
+        const volumes=semesterValues(l),actual=[0,0];
+        for(let w=0;w<N;w++)actual[w<AUTUMN?0:1]+=2*(Number(week(l,w))||0);
+        const annual=Number(field(l,'hours'));
+        if(volumes.some(v=>v===null)){
+          if(annual!==actual[0]+actual[1])out.push({kind:'hours',severity:'warning',group:g.name,header:g.header,i,k:'semester0',period:'year',disc,
+            title:'Годовой объём не совпадает с распределением',
+            description:'План: '+annual+' ч. Распределено: '+(actual[0]+actual[1])+' ч (осень '+actual[0]+', весна '+actual[1]+'). Семестровая разбивка не задана.'});
+        }else for(const s of [0,1]){
+          if(volumes[s]!==actual[s])out.push({kind:'hours',severity:'warning',group:g.name,header:g.header,i,k:'semester'+s,period:s===0?'autumn':'spring',disc,
+            title:'Расхождение семестрового объёма',
+            description:(s===0?'Осень':'Весна')+': план '+volumes[s]+' ч, распределено '+actual[s]+' ч, разница '+(volumes[s]-actual[s])+' ч.'});
+        }
+      }
+      for(let w=0;w<N;w++){
+        const pairs=Number(week(l,w))||0;if(pairs<=0)continue;
+        const rule=graphLookup(i,w,isTotal,g);
+        if(rule?.allowed===false)out.push({kind:'graph',severity:'error',group:g.name,header:g.header,i,k:String(w),week:w+1,disc,
+          title:'Нагрузка в запрещённой неделе EduGraph',
+          description:'Неделя '+(w+1)+': '+pairs+' пар. '+(rule.label||'Заполнение запрещено календарным графиком.')+'. Удалите значение или исправьте привязку графика.'});
+      }
+    }
+  }
+  for(const i of plan.unknown)out.push({kind:'source',severity:'warning',i,source:true,title:'Нераспознанная строка TXT',description:'Строка '+(i+1)+' исходного файла не распознана как строка учебного плана. При экспорте сохраняется без изменения.'});
+  const order={graph:0,balance:1,hours:2,source:3};
+  return out.sort((a,b)=>order[a.kind]-order[b.kind]);
+}
+
 // Application
 const $=id=>document.getElementById(id);let state=null,current=0,selected=new Set(),history=[],original='',fileName='',enc='utf-8',bom=false,loading=false;
-let previewPending=false;
+let previewPending=false,previewDiagnosticCommit=null;
 let viewPeriod='year';
 try{const saved=localStorage.getItem('eduproject:eduplan:view-period');if(['year','autumn','spring'].includes(saved))viewPeriod=saved;}catch{}
 const visibleWeeks=()=>periodWeeks(viewPeriod);
@@ -257,11 +301,18 @@ function dirty(){return !!state&&dirtyLines.size>0;}
 function updateDirtyCount(){dirtyCells=0;for(const i of dirtyLines)dirtyCells+=Math.max(1,diffGridKeys(savedLines[i]??'',line(i)).length);}
 function refreshDirtyUI(){updateDirtyCount();$('undo').disabled=!state||(!history.length&&!gridTyping);$('saveTop').disabled=pendingWrites>0||(!state&&!workspaceChanged)||(!dirty()&&!gridTyping&&!previewPending&&!workspaceChanged&&workspaceSaved);$('saveCount').textContent=pendingWrites?'Сохранение…':!state&&!workspaceChanged?'Нет плана':dirty()||gridTyping||previewPending?'Не сохранено: '+(dirtyCells+(gridTyping||previewPending?1:0))+' изм.':!workspaceSaved||workspaceChanged?'Есть несохранённые данные':'Все изменения сохранены';$('saveCount').classList.toggle('has-unsaved',!!(dirty()||gridTyping||previewPending||workspaceChanged||state&&!workspaceSaved));$('fileInfo').textContent=state?fileName+(dirty()?' · не сохранён':''):'Файл не загружен';const g=active();if(g)for(const id of ['groupName','studentCount'])$(id).classList.toggle('grid-unsaved',dirtyLines.has(g.header));}
 function refreshDirtyCells(){if(!state)return;for(const td of $('tbody').querySelectorAll('td[data-grid-key]')){const i=Number(td.closest('tr').dataset.line),k=td.dataset.gridKey;td.classList.toggle('grid-unsaved',dirtyLines.has(i)&&gridValue(savedLines[i]??line(i),k)!==gridValue(line(i),k));}refreshDirtyUI();}
-function updateButtons(){ $('undo').disabled=!state||(!history.length&&!gridTyping);$('export').disabled=!state;$('preview').disabled=!state;$('clearToggle').disabled=!state;$('sumToggle').disabled=!state;refreshDirtyUI();}
+function updateButtons(){ $('issuesToggle').disabled=!state; $('undo').disabled=!state||(!history.length&&!gridTyping);$('export').disabled=!state;$('preview').disabled=!state;$('clearToggle').disabled=!state;$('sumToggle').disabled=!state;refreshDirtyUI();}
 function transaction(changes,noticeGroups=[]){const old=[];for(const [i,v] of changes){if(line(i)!==v){old.push([i,line(i)]);state.lines[i].text=v;trackDirtyLine(i);}}if(!old.length)return false;const prev=noticeGroups.map(([g,w])=>[g,new Set(g.warnings)]);for(const [g,w] of noticeGroups)g.warnings=new Set(w);history.push({old,prev});if(history.length>100)history.shift();updateButtons();return true;}
 function refreshHeaders(){for(const g of state.groups){const m=line(g.header).match(/^(\s*Группа:\s*)(.*?)(\s+Студентов:\s*)(\d+)(\s*)$/u);if(m){g.name=m[2].trim();g.students=m[4];}}}
 function renderGroups(){const labels=navLabels[navMode],entries=navEntries(),q=$('search').value.trim().toLocaleLowerCase('ru');$('navMode').value=navMode;$('groupCount').textContent=state?'('+entries.length+')':'';$('search').placeholder=labels.search;$('search').setAttribute('aria-label',labels.search);$('groups').replaceChildren();for(const entry of entries){if(!entry.label.toLocaleLowerCase('ru').includes(q))continue;const b=document.createElement('button');b.type='button';b.className='group'+(entry.id===currentNavId()?' active':'');b.setAttribute('aria-pressed',String(entry.id===currentNavId()));const name=document.createElement('span');name.textContent=entry.label;name.title=entry.label;const count=document.createElement('small');count.textContent=entry.count+' стр.';b.append(name,count);b.onclick=()=>chooseNav(entry.id);$('groups').append(b);}updateNav();}
-function stats(){if(allMode()){const rows=viewRows();$('nRows').textContent=rows.length;$('nHours').textContent=rows.reduce((n,i)=>n+Number(field(line(i),'hours')),0);$('nFilled').textContent=rows.reduce((n,i)=>n+visibleWeeks().map(w=>/^\d+$/.test(week(line(i),w))?1:0).reduce((a,b)=>a+b,0),0);const warnings=state.groups.filter(g=>g.warnings.size).length;$('warning').textContent=(warnings?'Групп с итогами, требующими проверки: '+warnings+'. ':'')+(state.unknown.length?'Нераспознанных строк: '+state.unknown.length+'.':'');$('warning').hidden=!$('warning').textContent;return;}const g=active();if(!g)return;$('nRows').textContent=g.rows.length;$('nHours').textContent=g.totals.length?field(line(g.totals[0]),'hours'):'—';$('nFilled').textContent=g.rows.reduce((a,i)=>a+visibleWeeks().map(w=>/^\d+$/.test(week(line(i),w))?1:0).reduce((x,y)=>x+y,0),0);let msg=[];if(g.warnings.size)msg.push('После изменений проверьте исходные итоги за недели: '+[...g.warnings].sort((a,b)=>a-b).map(i=>i+1).join(', ')+'. Автоматический пересчёт не применяется.');if(state.unknown.length)msg.push('Нераспознанных строк: '+state.unknown.length+'. Они сохраняются без изменений.');$('warning').textContent=msg.join(' ');$('warning').hidden=!msg.length;}
+function stats(){
+  if(!state)return;
+  const g=active(),rows=allMode()?viewRows():g.rows;
+  $('nRows').textContent=rows.length;
+  $('nHours').textContent=allMode()?rows.reduce((n,i)=>n+Number(field(line(i),'hours')),0):g.totals.length?field(line(g.totals[0]),'hours'):'—';
+  $('nFilled').textContent=rows.reduce((n,i)=>n+visibleWeeks().filter(w=>/^\d+$/.test(week(line(i),w))).length,0);
+  refreshIssueBanner();
+}
 function mark(input,v){input.classList.toggle('empty',v==='-');input.classList.toggle('filled',/^\d+$/.test(v));}
 function inputCell(tr,i,key,total){const td=document.createElement('td'),inp=document.createElement('input');const isWeek=typeof key==='number';td.className=isWeek?'num':key;if(isWeek&&key===AUTUMN)td.classList.add('semester-boundary');td.dataset.gridKey=String(key);inp.value=gridValue(line(i),String(key));inp.setAttribute('aria-label',(total?'Итого: ':field(line(i),'disc')+': ')+(isWeek?'неделя '+(key+1):({disc:'дисциплина',hours:'часы',flag:'признак',method:'как',teacher:'преподаватель',feature:'особенности',room:'аудитория'}[key])));if(isWeek){inp.inputMode='numeric';mark(inp,inp.value);graphCellState(td,inp,i,key,total);}if(!total&&(key==='teacher'||key==='room')){td.title=inp.title='Правая кнопка мыши — нагрузка по всем группам';}inp.readOnly=true;inp.tabIndex=-1;td.append(inp);tr.append(td);}
 
@@ -316,7 +367,7 @@ function paragraph(t){const p=document.createElement('p');p.textContent=t;return
 function clearAction(){const g=active(),scope=$('scope').value,a=Number($('from').value)-1,b=Number($('to').value)-1;if(!Number.isInteger(a)||!Number.isInteger(b)||a<0||b>=N||a>b){status('Укажите корректный диапазон недель от 1 до 45.',true);return;}if(scope==='selected'&&!selected.size){status('Отметьте нужные строки в первом столбце.',true);return;}const targets=scope==='all'||allMode()?state.groups:[g],changes=[],warnings=[];let count=0;for(const group of targets){const ids=scope==='selected'?group.rows.filter(i=>selected.has(i)):scope==='group'&&allMode()?group.rows.filter(matches):group.rows;if(!ids.length)continue;const all=ids.length===group.rows.length;const affected=new Set(group.warnings);for(const i of ids){const old=line(i),next=clearWeeks(old,a,b);for(let w=a;w<=b;w++)if(week(old,w)!==week(next,w)){count++;if(!all)affected.add(w);}if(old!==next)changes.push([i,next]);}if(all){for(const i of group.totals){const old=line(i),next=clearWeeks(old,a,b);if(old!==next)changes.push([i,next]);}for(let w=a;w<=b;w++)affected.delete(w);}warnings.push([group,affected]);}if(!changes.length){status('В выбранном диапазоне нет чисел для очистки.');return;}const label=scope==='all'?'Все группы ('+targets.length+')':scope==='selected'?'Отмеченные строки ('+selected.size+')':allMode()?'Строки по фильтрам ('+viewRows().length+')':'Группа '+g.name;modal('Очистить недельную нагрузку?',paragraph(label+'. Недели '+(a+1)+'–'+(b+1)+'. Будет заменено на «-» '+count+' числовых ячеек дисциплин. При очистке всех строк группы очищаются и соответствующие недельные итоги. Часы, коды и остальные поля сохраняются.'),()=>{setClearOpen(false);transaction(changes,warnings);renderTable();stats();status('Очищено '+count+' числовых ячеек. Действие можно отменить.');});}
 function undo(focusMain=true){if(!state)return false;if(gridTyping){cancelGridTyping();status('Текущий ввод отменён.');if(focusMain)$('tablewrap').focus({preventScroll:true});return true;}if(!history.length)return false;const t=history.pop();for(const [i,v] of t.old){state.lines[i].text=v;trackDirtyLine(i);}for(const [g,w] of t.prev)g.warnings=w;render();if(focusMain)$('tablewrap').focus({preventScroll:true});status('Последнее действие отменено.');return true;}
 function download(){if(!state)return;if(!commitGridTyping())return;const conflicts=graphConflictCount();if(conflicts&&!confirm('В запрещённых графиком ячейках осталось значений: '+conflicts+'. Экспортировать TXT без их удаления?'))return;const text=exportText(state.lines);if(text!==serialize(state.lines)&&!confirm('TXT будет приведён к расширенному формату EduPlan. Старые программы могут его не поддерживать. Продолжить?'))return;if(state.groups.some(g=>g.warnings.size)&&!confirm('В некоторых группах недельные итоги требуют проверки. Экспортировать текущие значения без пересчёта?'))return;try{const bytes=encodeText(text,enc,bom),blob=new Blob([bytes],{type:'text/plain'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=fileName.replace(/\.txt$/i,'')+'-edited.txt';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),2000);status('TXT подготовлен к скачиванию. Для сохранения в IndexedDB нажмите «Сохранить».');}catch(e){status(e.message,true);}}
-$('importBtn').onclick=$('emptyImport').onclick=()=>$('file').click();$('file').onchange=e=>load(e.target.files[0]);$('search').oninput=renderGroups;$('undo').onclick=undo;$('clear').onclick=clearAction;$('export').onclick=download;$('groupName').onchange=$('studentCount').onchange=editHeader;$('modalClose').onclick=()=>$('modal').close();$('preview').onclick=()=>{const pre=document.createElement('pre');pre.textContent=exportText(state.lines);modal('Предпросмотр TXT',pre);};$('help').onclick=()=>modal('Работа с редактором',paragraph('В боковой панели выберите группы, преподавателей или аудитории; кнопка «Все…» открывает общий список. Клик выделяет ячейку без входа в поле. Правая кнопка мыши на преподавателе или аудитории открывает редактируемую таблицу нагрузки по всем группам с общими Ctrl+C, Ctrl+V, Ctrl+Z и сохранением. Стрелки, Tab и Enter перемещают выделение; ввод с клавиатуры заменяет значение. Перетащите мышь или удерживайте Shift со стрелками для выделения диапазона. Ctrl+C копирует выделенный диапазон, Ctrl+V вставляет таблицу из буфера обмена (включая Excel). Delete очищает выделенное, Escape отменяет текущий ввод. Изменённые ячейки отмечены цветом; для записи в IndexedDB нажмите «Сохранить» или Ctrl+S. Пустое значение или 0 в недельной ячейке заменяется на «-». Для массовой очистки выберите область и диапазон недель. Часы и служебные поля сохраняются. Инструмент Σ показывает расчётные суммы по строкам и столбцам, не изменяя TXT. Итоги редактируются вручную: в исходном формате учёт подгрупп неоднозначен, поэтому редактор не пересчитывает их автоматически. При очистке всех строк группы недельные итоги выбранного диапазона очищаются вместе с ними. Старые 30-недельные TXT импортируются без изменений. При заполнении недель 31–45 или задании семестровых объёмов экспорт использует расширенный формат; кодировка и переносы строк сохраняются. Ctrl+Z отменяет текущий набор или последнее действие целиком, в том числе массовую вставку.'));document.addEventListener('keydown',e=>{if(!state||$('modal').open||e.isComposing||e.altKey||e.shiftKey||!(e.ctrlKey||e.metaKey)||e.key.toLowerCase()!=='z')return;const el=document.activeElement;if(el?.isContentEditable||el?.matches('textarea,select,input:not([readonly])'))return;e.preventDefault();undo();},true);window.addEventListener('beforeunload',e=>{if(pendingWrites>0||dirty()||gridTyping||previewPending||workspaceChanged||!!state&&!workspaceSaved){e.preventDefault();e.returnValue='';}});let drag=0;document.addEventListener('dragenter',e=>{if(e.dataTransfer?.types.includes('Files')){e.preventDefault();drag++;$('tablewrap').classList.add('drop');}});document.addEventListener('dragover',e=>{if(e.dataTransfer?.types.includes('Files'))e.preventDefault();});document.addEventListener('dragleave',()=>{drag=Math.max(0,drag-1);if(!drag)$('tablewrap').classList.remove('drop');});document.addEventListener('drop',e=>{if(e.dataTransfer?.files.length){e.preventDefault();drag=0;$('tablewrap').classList.remove('drop');const files=[...e.dataTransfer.files];if(files.every(f=>/\.json$/i.test(f.name)))dropGraphFiles(files);else if(files.length===1)load(files[0]);else status('Перетащите один TXT или один/несколько JSON EduGraph.',true);}});
+$('importBtn').onclick=$('emptyImport').onclick=()=>$('file').click();$('file').onchange=e=>load(e.target.files[0]);$('search').oninput=renderGroups;$('undo').onclick=undo;$('clear').onclick=clearAction;$('export').onclick=download;$('groupName').onchange=$('studentCount').onchange=editHeader;$('modalClose').onclick=()=>$('modal').close();$('preview').onclick=()=>{const pre=document.createElement('pre');pre.textContent=exportText(state.lines);modal('Предпросмотр TXT',pre);};$('help').onclick=()=>modal('Работа с редактором',paragraph('В боковой панели выберите группы, преподавателей или аудитории; кнопка «Все…» открывает общий список. Клик выделяет ячейку без входа в поле. Правая кнопка мыши на преподавателе или аудитории открывает редактируемую таблицу нагрузки по всем группам с общими Ctrl+C, Ctrl+V, Ctrl+Z и сохранением. Стрелки, Tab и Enter перемещают выделение; ввод с клавиатуры заменяет значение. Перетащите мышь или удерживайте Shift со стрелками для выделения диапазона. Ctrl+C копирует выделенный диапазон, Ctrl+V вставляет таблицу из буфера обмена (включая Excel). Delete очищает выделенное, Escape отменяет текущий ввод. Изменённые ячейки отмечены цветом; для записи в IndexedDB нажмите «Сохранить» или Ctrl+S. Пустое значение или 0 в недельной ячейке заменяется на «-». Для массовой очистки выберите область и диапазон недель. Часы и служебные поля сохраняются. Инструмент Σ показывает расчётные суммы по строкам и столбцам, не изменяя TXT. Итоги редактируются вручную: в исходном формате учёт подгрупп неоднозначен, поэтому редактор не пересчитывает их автоматически. При очистке всех строк группы недельные итоги выбранного диапазона очищаются вместе с ними. Старые 30-недельные TXT импортируются без изменений. При заполнении недель 31–45 или задании семестровых объёмов экспорт использует расширенный формат; кодировка и переносы строк сохраняются. Ctrl+Z отменяет текущий набор или последнее действие целиком, в том числе массовую вставку. Ctrl+Space открывает диагностику всех групп с переходом к ячейкам.'));document.addEventListener('keydown',e=>{if(!state||$('modal').open||$('issuesDialog').open||e.isComposing||e.altKey||e.shiftKey||!(e.ctrlKey||e.metaKey)||e.key.toLowerCase()!=='z')return;const el=document.activeElement;if(el?.isContentEditable||el?.matches('textarea,select,input:not([readonly])'))return;e.preventDefault();undo();},true);window.addEventListener('beforeunload',e=>{if(pendingWrites>0||dirty()||gridTyping||previewPending||workspaceChanged||!!state&&!workspaceSaved){e.preventDefault();e.returnValue='';}});let drag=0;document.addEventListener('dragenter',e=>{if(e.dataTransfer?.types.includes('Files')){e.preventDefault();drag++;$('tablewrap').classList.add('drop');}});document.addEventListener('dragover',e=>{if(e.dataTransfer?.types.includes('Files'))e.preventDefault();});document.addEventListener('dragleave',()=>{drag=Math.max(0,drag-1);if(!drag)$('tablewrap').classList.remove('drop');});document.addEventListener('drop',e=>{if(e.dataTransfer?.files.length){e.preventDefault();drag=0;$('tablewrap').classList.remove('drop');const files=[...e.dataTransfer.files];if(files.every(f=>/\.json$/i.test(f.name)))dropGraphFiles(files);else if(files.length===1)load(files[0]);else status('Перетащите один TXT или один/несколько JSON EduGraph.',true);}});
 
 function setClearOpen(open){if(open){setStorageOpen(false);setSumOpen(false);setColorOpen(false);}$('clearPanel').hidden=!open;$('clearToggle').setAttribute('aria-expanded',String(open));if(open)$('scope').focus();}
 $('toggleGroups').onclick=()=>{const collapsed=$('layout').classList.toggle('collapsed');$('toggleGroups').setAttribute('aria-expanded',String(!collapsed));$('toggleGroups').title=$('toggleGroups').getAttribute('aria-label')==='Свернуть список групп'?'Развернуть список групп':'Свернуть список групп';$('toggleGroups').setAttribute('aria-label',$('toggleGroups').title);};
@@ -446,6 +497,7 @@ function refreshGraphDisplay(){
   $('graphInfo').textContent=r?'График: '+r.name+' · курс '+b.course+' · с недели '+b.start:linked?'Графики: '+linked+' групп привязано':'Графики: нет привязки';
   $('graphToggle').classList.toggle('graph-active',linked>0);
   $('graphToggle').title='Календарные графики EduGraph · '+linked+' групп привязано';
+  refreshIssueBanner();
 }
 function graphSelect(options,value){const s=document.createElement('select');for(const [v,t] of options){const o=document.createElement('option');o.value=String(v);o.textContent=t;s.append(o);}if(value!=null)s.value=String(value);return s;}
 function graphLabel(text,el){const l=document.createElement('label');l.textContent=text;l.append(el);return l;}
@@ -699,7 +751,7 @@ $('pasteGrid').onclick=async()=>{
     pasteGridText(value);
   }catch{status('Доступ к буферу обмена ограничен. Используйте Ctrl+V в таблице.',true);}
 };
-document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s'&&(state||workspaceChanged)){e.preventDefault();savePlan();}});
+document.addEventListener('keydown',e=>{if(!$('issuesDialog').open&&(e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s'&&(state||workspaceChanged)){e.preventDefault();savePlan();}});
 $('saveTop').onclick=()=>savePlan();
 updatePeriodControls();
 {const [a,b]=periodBounds(viewPeriod);for(const [from,to] of [['sumFrom','sumTo'],['from','to']]){$(from).value=a+1;$(to).value=b+1;}}
@@ -951,10 +1003,11 @@ function openWorkloadPreview(i,key){
   // Closing commits a valid unfinished value. Escape first cancels unfinished typing.
   $('modalClose').addEventListener('click',e=>{if(!commitTyping()){e.preventDefault();e.stopImmediatePropagation();focus();}},{capture:true,signal});
   dialog.addEventListener('cancel',e=>{if(typing){e.preventDefault();cancelTyping();focus();}},{signal});
-  dialog.addEventListener('close',()=>{abort.abort();previewPending=false;refreshDirtyUI();},{once:true,signal});
+  dialog.addEventListener('close',()=>{abort.abort();previewPending=false;previewDiagnosticCommit=null;refreshDirtyUI();},{once:true,signal});
   dialog.addEventListener('drop',e=>{if(e.dataTransfer?.files.length){e.preventDefault();e.stopPropagation();report('Закройте окно нагрузки перед импортом файла.',true);}},{signal});
   wrapPreview.append(table);box.append(info,tools,wrapPreview,feedback,note);draw();
   modal((key==='teacher'?'Нагрузка преподавателя: ':'Нагрузка аудитории: ')+value,box);
+  previewDiagnosticCommit=commitTyping;
   report('Выберите ячейку или диапазон для редактирования.');focus();
 }
 $('tablewrap').addEventListener('contextmenu',e=>{
@@ -970,3 +1023,91 @@ $('tablewrap').addEventListener('keydown',e=>{
   if(!cell||!['teacher','room'].includes(cell.k))return;
   e.preventDefault();openWorkloadPreview(cell.i,cell.k);
 });
+
+
+/* Global issues list and navigation to the original editable cell. */
+function currentIssues(){
+  return state?collectPlanIssues(state,(i,w,total,g)=>graphBindings.has(g.header)?graphRule(i,w,total):null):[];
+}
+function refreshIssueBanner(){
+  if(!state)return;
+  const issues=currentIssues(),errors=issues.filter(x=>x.severity==='error').length,warnings=issues.length-errors,
+    groups=state.groups.filter(g=>g.warnings.size).length;
+  const banner=$('warning');
+  banner.textContent=issues.length?'Ошибок: '+errors+' · Замечаний: '+warnings+(groups?' · Групп с итогами, требующими проверки: '+groups:'')+' · Ctrl+Space — открыть список':'';
+  banner.hidden=!issues.length;
+  banner.classList.toggle('has-errors',errors>0);
+  $('issuesToggle').title='Ошибки и замечания ('+issues.length+') · Ctrl+Space';
+}
+function jumpToIssue(issue){
+  if(!state)return;
+  const dialog=$('issuesDialog');dialog.close();
+  if($('modal').open)$('modal').close();
+  if(issue.source){
+    const target=issue.i;
+    const container=document.createElement('div'),desc=paragraph('Строка '+(target+1)+' · просмотр исходного TXT. Нераспознанные строки недоступны для прямого редактирования в таблице.');
+    const pre=document.createElement('pre');pre.className='issue-source';
+    for(let i=Math.max(0,target-6);i<=Math.min(state.lines.length-1,target+6);i++){
+      const row=document.createElement('span');row.textContent=String(i+1).padStart(6,' ')+' │ '+line(i)+'\n';
+      if(i===target)row.className='issue-source-target';pre.append(row);
+    }
+    container.append(desc,pre);modal('Исходный TXT · строка '+(target+1),container);pre.querySelector('.issue-source-target')?.scrollIntoView({block:'center'});return;
+  }
+  const gi=state.groups.findIndex(g=>g.header===issue.header);if(gi<0)return;
+  navMode='group';navValue=null;current=gi;filters={};selected.clear();page=0;gridAnchor=null;gridActive=null;$('search').value='';
+  if(issue.period==='year'&&viewPeriod!=='year')setViewPeriod('year');
+  else if(/^\d+$/.test(issue.k)&&!visibleWeeks().includes(Number(issue.k)))setViewPeriod(Number(issue.k)<AUTUMN?'autumn':'spring');
+  else if(issue.k?.startsWith('semester')&&!visibleSemesters().includes(Number(issue.k.slice(-1))))setViewPeriod(issue.k==='semester0'?'autumn':'spring');
+  render();
+  const id=issue.i===null?null:cellId(issue.i,issue.k);
+  if(id&&gridIndex.has(id)){
+    pickGrid(id,false,true);const target=gridIndex.get(id).td;
+    target.classList.add('issue-target');
+    target.addEventListener('animationend',()=>target.classList.remove('issue-target'),{once:true});
+  }
+  $('tablewrap').focus({preventScroll:true});
+  status(issue.title+' · '+issue.group+(issue.week?' · неделя '+issue.week:''),issue.severity==='error');
+}
+function openIssues(){
+  if(!state){status('Сначала импортируйте учебный план.',true);return;}
+  const dialog=$('issuesDialog');
+  if(dialog.open){dialog.close();return;}
+  if($('modal').open){if(!previewDiagnosticCommit||!previewDiagnosticCommit())return;}
+  else if(!commitGridTyping())return;
+  const items=currentIssues(),errors=items.filter(x=>x.severity==='error').length;
+  $('issuesSummary').textContent='Ошибок: '+errors+' · Замечаний: '+(items.length-errors)+' · Все группы и все 45 недель';
+  $('issueKind').value='all';$('issueSearch').value='';
+  let limit=150;
+  const labels={graph:'EduGraph',balance:'Итоги',hours:'Объём часов',source:'Исходный TXT'};
+  function draw(){
+    const kind=$('issueKind').value,q=$('issueSearch').value.trim().toLocaleLowerCase('ru');
+    const found=items.filter(x=>(kind==='all'||kind===x.kind||kind==='error'&&x.severity==='error'||kind==='warning'&&x.severity==='warning')&&[x.group,x.disc,x.title,x.description,labels[x.kind]].join(' ').toLocaleLowerCase('ru').includes(q));
+    const list=$('issueList');list.replaceChildren();
+    $('issueCount').textContent='Показано '+Math.min(limit,found.length)+' из '+found.length;
+    $('issueMore').hidden=found.length<=limit;
+    if(!found.length){list.append(paragraph(items.length?'Нет замечаний по выбранным фильтрам.':'Ошибок и замечаний по выполненным проверкам нет.'));return;}
+    const fragment=document.createDocumentFragment();
+    for(const item of found.slice(0,limit)){
+      const entry=document.createElement('article');entry.className='issue-entry '+item.severity;
+      const heading=document.createElement('div');heading.className='issue-entry-head';
+      const badge=document.createElement('span');badge.className='issue-level';badge.textContent=item.severity==='error'?'Ошибка':'Замечание';
+      const title=document.createElement('strong');title.textContent=item.title;heading.append(badge,title);
+      const context=document.createElement('div');context.className='muted';context.textContent=[labels[item.kind],item.group?'Группа '+item.group:'',item.disc,item.week?'Неделя '+item.week:'',item.source?'Строка '+(item.i+1):''].filter(Boolean).join(' · ');
+      const desc=paragraph(item.description);
+      const link=document.createElement('a');link.href='#table';link.textContent=item.source?'Открыть строку TXT →':item.i===null?'Перейти к группе →':'Перейти к ячейке →';
+      link.addEventListener('click',e=>{e.preventDefault();jumpToIssue(item);});
+      entry.append(heading,context,desc,link);fragment.append(entry);
+    }
+    list.append(fragment);
+  }
+  $('issueKind').onchange=$('issueSearch').oninput=()=>{limit=150;draw();$('issueList').scrollTop=0;};
+  $('issueMore').onclick=()=>{limit+=150;draw();};
+  draw();dialog.showModal();$('issueSearch').focus();
+}
+$('issuesToggle').onclick=openIssues;
+$('warning').onclick=openIssues;
+$('issuesClose').onclick=()=>$('issuesDialog').close();
+document.addEventListener('keydown',e=>{
+  if(!(e.ctrlKey||e.metaKey)||e.altKey||e.shiftKey||e.isComposing||!(e.code==='Space'||e.key===' '))return;
+  e.preventDefault();e.stopPropagation();openIssues();
+},true);

@@ -85,7 +85,8 @@ const FIXED_WEEK_MONTHS=[
   ['Апрель',['6–12','13–19','20–26','27–3']],
   ['Май',['4–10','11–17','18–24','25–31']],
   ['Июнь',['1–7','8–14','15–21','22–28','29–5']],
-  ['Июль',['6–12']]
+  ['Июль',['6–12','13–19','20–26','27–2']],
+  ['Август',['3–9','10–16','17–23','24–31']]
 ];
 const FIXED_WEEK_LABELS=FIXED_WEEK_MONTHS.flatMap(([month,dates])=>dates.map(date=>({month,date})));
 function fixedMonthSpans(shown){
@@ -148,11 +149,14 @@ function fixedCalendarHeader(head,original,shown,weekSelector){
         th(weeks,'fixed-calendar-label','Нед.');
         for(const m of fixedMonthSpans(shown))th(months,'fixed-calendar-month',m.month,m.span);
         for(const w of shown){
-          const d=th(dates,'fixed-calendar-date'+(w===AUTUMN?' fixed-calendar-boundary':''),'');
+          const monthEnd=w===shown[shown.length-1]||FIXED_WEEK_LABELS[w].month!==FIXED_WEEK_LABELS[w+1]?.month;
+          const d=th(dates,'fixed-calendar-date'+(w===AUTUMN?' fixed-calendar-boundary':'')+(monthEnd?' fixed-month-end':''),'');
           const label=document.createElement('span');label.textContent=FIXED_WEEK_LABELS[w].date;
           d.append(label);d.title='Неделя '+(w+1)+' · '+FIXED_WEEK_LABELS[w].month+' · '+FIXED_WEEK_LABELS[w].date;
         }
       }
+      const w=shown[weeks.children.length-1];
+      if(w===shown[shown.length-1]||FIXED_WEEK_LABELS[w]?.month!==FIXED_WEEK_LABELS[w+1]?.month)el.classList.add('fixed-month-end');
       weeks.append(el);
     }else{
       el.rowSpan=3;el.classList.add('fixed-calendar-side');months.append(el);

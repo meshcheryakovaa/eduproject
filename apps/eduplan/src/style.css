@@ -115,7 +115,7 @@ input.grid-unsaved{box-shadow:inset 0 0 0 2px #d97706}
 .load-note{font-size:11px;color:var(--muted);margin:0}
 
 /* Fixed month / date / week header, same labels in every weekly view. */
-:root{--fixed-month-height:26px;--fixed-date-height:60px;--fixed-week-height:34px;--fixed-calendar-bg:#e8eff5;--fixed-calendar-separator:#9cabb8}
+:root{--fixed-month-height:30px;--fixed-date-height:60px;--fixed-week-height:34px;--fixed-calendar-bg:#e8eff5;--fixed-calendar-separator:#9cabb8}
 [data-theme=dark]{--fixed-calendar-bg:#293a4a;--fixed-calendar-separator:#677e91}
 #table thead tr.fixed-month-row th,.load-table thead tr.fixed-month-row th,.fixed-graph-table thead tr.fixed-month-row th{top:0}
 #table thead tr.fixed-date-row th,.load-table thead tr.fixed-date-row th,.fixed-graph-table thead tr.fixed-date-row th{top:var(--fixed-month-height)}
@@ -139,3 +139,9 @@ input.grid-unsaved{box-shadow:inset 0 0 0 2px #d97706}
 .fixed-graph-preview{display:block;max-width:100%;overflow:auto}
 .fixed-graph-table th.fixed-graph-week{min-width:38px;padding:3px 4px;height:var(--fixed-week-height)}
 .fixed-graph-table th{position:static}
+
+/* Match the supplied permanent calendar's month separators. */
+#table thead tr.fixed-month-row th.fixed-calendar-label,.load-table thead tr.fixed-month-row th.fixed-calendar-label,.fixed-graph-table thead tr.fixed-month-row th.fixed-calendar-label{height:var(--fixed-month-height)}
+#table thead tr.fixed-date-row th.fixed-calendar-label,.load-table thead tr.fixed-date-row th.fixed-calendar-label,.fixed-graph-table thead tr.fixed-date-row th.fixed-calendar-label{height:var(--fixed-date-height)}
+#table thead tr.fixed-week-row th.fixed-calendar-label,.load-table thead tr.fixed-week-row th.fixed-calendar-label,.fixed-graph-table thead tr.fixed-week-row th.fixed-calendar-label{height:var(--fixed-week-height)}
+#table thead th.fixed-month-end,.load-table thead th.fixed-month-end,.fixed-graph-table thead th.fixed-month-end{border-right:2px solid var(--fixed-calendar-separator)}

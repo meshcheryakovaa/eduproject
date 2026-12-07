@@ -9,7 +9,11 @@ function mockRow(teacher,room,values,hours=20){
   for(const [w,v] of values)l=setWeek(l,w,String(v));
   return {text:l};
 }
-assert.equal(FIXED_WEEK_LABELS.length,45);
+assert.equal(FIXED_WEEK_LABELS.length,52);
+assert.equal(N,45);
+assert.equal(FIXED_WEEK_LABELS[51].date,'24–31');
+assert.equal(FIXED_WEEK_LABELS[51].month,'Август');
+assert.deepEqual(fixedMonthSpans(Array.from({length:52},(_,i)=>i)).map(x=>x.span),[5,4,4,5,4,4,5,4,4,5,4,4]);
 assert.equal(FIXED_WEEK_LABELS[0].date,'1–7');
 assert.equal(FIXED_WEEK_LABELS[17].date,'29–4');
 assert.equal(FIXED_WEEK_LABELS[18].month,'Январь');

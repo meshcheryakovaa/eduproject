@@ -46,6 +46,20 @@ const p={groups:[{header:0,name:'A',rows:[1,2],totals:[3]},{header:4,name:'B',ro
   mockRow('Иванов И.И.-2','430',[ [0,9] ])
 ]};
 const before=JSON.stringify(p);
+for(const g of p.groups)g.warnings=new Set();
+const owner=i=>p.groups.find(g=>g.rows.includes(i)||g.totals.includes(i));
+const getLine=i=>p.lines[i].text;
+const cells=[{i:1,k:'0',v:'7'},{i:5,k:'18',v:'3'}];
+const batch=stageGridEdits(cells,c=>c.v,false,getLine,owner,()=>true);
+assert.equal(batch.changed,2);assert.equal(week(batch.changes.get(1),0),'7');
+assert.equal(week(batch.changes.get(5),18),'3');assert.equal(week(getLine(1),0),'2');
+assert.equal(batch.groups.get(owner(5)).has(18),true);
+assert.throws(()=>stageGridEdits(cells,c=>c.v,false,getLine,owner,c=>c.i!==5),/запрещено/);
+assert.equal(week(getLine(1),0),'2');
+assert.equal(owner(1).warnings.size,0);
+const cleared=stageGridEdits([{i:1,k:'0'}],'',true,getLine,owner,()=>false);
+assert.equal(week(cleared.changes.get(1),0),'-');
+for(const g of p.groups)delete g.warnings;
 assert.deepEqual(entityRows(p,'teacher','иванов и.и.'),[1,5]);
 assert.deepEqual(entityRows(p,'room','43'),[1,2]);
 assert.equal(entityRows(p,'teacher').length,4);

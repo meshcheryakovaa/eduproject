@@ -167,3 +167,27 @@ input.grid-unsaved{box-shadow:inset 0 0 0 2px #d97706}
 
 /* Keep the expanded toolbar usable on short screens. */
 .layout > .rail{overflow-y:auto;overflow-x:hidden}.layout > .rail > .railbtn{flex-shrink:0}
+
+/* Editable workload grid uses the same visual states as the main editor. */
+.load-edit-actions{display:flex;flex-wrap:wrap;gap:4px;align-items:center}
+.load-edit-actions button{font-size:12px;padding:4px 8px}
+.load-feedback{min-height:18px;font-size:12px;color:var(--muted)}
+.load-feedback.status-error{color:#b94135}
+[data-theme=dark] .load-feedback.status-error{color:#ffb4a9}
+.load-edit-table td[data-preview-key]{position:relative;cursor:cell;min-width:32px;user-select:none;white-space:nowrap}
+.load-edit-table td.lp-meta[data-preview-key]{min-width:88px}
+.load-edit-table td.lp-disc[data-preview-key]{min-width:220px}
+.load-edit-table td.lp-calc{background:var(--bg)!important;font-weight:650}
+.load-edit-table td.grid-range{outline:1px solid #2986bf;outline-offset:-1px}
+.load-edit-table td.grid-active{outline:2px solid #1273b5;outline-offset:-2px;z-index:1}
+.load-edit-table td.grid-range:after{content:'';position:absolute;inset:0;background:#2986bf26;pointer-events:none}
+.load-edit-table td.grid-unsaved:after,.load-edit-table td.grid-pending:after{content:'';position:absolute;inset:0;pointer-events:none;background:#f59e0b26;box-shadow:inset 0 0 0 1px #d97706}
+.load-edit-table td.grid-unsaved:before,.load-edit-table td.grid-pending:before{content:'';position:absolute;right:0;top:0;border-top:7px solid #d97706;border-left:7px solid transparent;pointer-events:none;z-index:1}
+.load-edit-table td.graph-locked{background:#e2e8f0!important;color:#64748b!important;cursor:not-allowed}
+.load-edit-table td.graph-partial{background-image:repeating-linear-gradient(135deg,transparent 0,transparent 5px,#d977062b 5px,#d977062b 7px)!important}
+.load-edit-table td.graph-conflict{background:#fee2e2!important;color:#991b1b!important;box-shadow:inset 0 0 0 1px #dc2626}
+[data-theme=dark] .load-edit-table td.grid-range{outline-color:#65b8f1}
+[data-theme=dark] .load-edit-table td.grid-active{outline-color:#8acbff}
+[data-theme=dark] .load-edit-table td.graph-locked{background:#273442!important;color:#a6b3c2!important}
+[data-theme=dark] .load-edit-table td.graph-conflict{background:#572b32!important;color:#fecaca!important}
+.load-tablewrap:focus{outline:none}.load-tablewrap:focus-visible{outline:1px solid var(--accent)}

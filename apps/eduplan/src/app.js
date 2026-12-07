@@ -123,6 +123,47 @@ function entityEntries(plan,mode){
   return [...entries.values()].sort((a,b)=>!a.id?1:!b.id?-1:a.label.localeCompare(b.label,'ru',{numeric:true,sensitivity:'base'}));
 }
 
+/* Clipboard uses standard tab-separated spreadsheet data. */
+function parseClipboard(text){
+  text=String(text).replace(/\r\n?/g,'\n');
+  const rows=[];let row=[],value='',quoted=false,closed=false;
+  for(let i=0;i<text.length;i++){
+    const c=text[i];
+    if(quoted){
+      if(c==='"'&&text[i+1]==='"'){value+='"';i++;}
+      else if(c==='"'){quoted=false;closed=true;}
+      else value+=c;
+      continue;
+    }
+    if(!value&&!closed&&c==='"'){quoted=true;continue;}
+    if(c==='\t'||c==='\n'){
+      row.push(value);value='';closed=false;
+      if(c==='\n'){rows.push(row);row=[];}
+    }else{
+      if(closed)throw Error('Некорректный формат буфера обмена.');
+      value+=c;
+    }
+  }
+  if(quoted)throw Error('Незакрытые кавычки в буфере обмена.');
+  if(row.length||value!==''||closed||!rows.length||!text.endsWith('\n')){row.push(value);rows.push(row);}
+  if(rows.some(r=>r.length!==rows[0].length))throw Error('Буфер обмена должен содержать прямоугольную таблицу.');
+  return rows;
+}
+function encodeClipboard(rows){
+  return rows.map(row=>row.map(v=>{v=String(v??'');return /["\t\r\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v;}).join('\t')).join('\r\n');
+}
+function clipboardTargets(matrix,selection,rowWidths){
+  if(!selection||!matrix.length||!matrix[0].length)throw Error('Выберите ячейку для вставки.');
+  const {x,y,width,height}=selection,h=matrix.length,w=matrix[0].length;
+  // A single cell fills a selection; an exact multiple tiles the selection.
+  const repeat=width%w===0&&height%h===0;
+  const targetW=repeat?width:w,targetH=repeat?height:h;
+  if(y+targetH>rowWidths.length||rowWidths.slice(y,y+targetH).some(n=>x+targetW>n))throw Error('Вставка выходит за границы видимой таблицы. Измените выделение или размер страницы.');
+  const out=[];
+  for(let dy=0;dy<targetH;dy++)for(let dx=0;dx<targetW;dx++)out.push({x:x+dx,y:y+dy,value:matrix[dy%h][dx%w]});
+  return out;
+}
+
 // Application
 const $=id=>document.getElementById(id);let state=null,current=0,selected=new Set(),history=[],original='',fileName='',enc='utf-8',bom=false,loading=false;
 let viewPeriod='year';
@@ -197,9 +238,9 @@ function resetBaseline(text){savedLines=splitLines(text).map(x=>x.text);dirtyLin
 function trackDirtyLine(i){if(!state)return;const before=savedLines[i]??'',after=line(i);if(before===after)dirtyLines.delete(i);else dirtyLines.add(i);}
 function dirty(){return !!state&&dirtyLines.size>0;}
 function updateDirtyCount(){dirtyCells=0;for(const i of dirtyLines)dirtyCells+=Math.max(1,diffGridKeys(savedLines[i]??'',line(i)).length);}
-function refreshDirtyUI(){updateDirtyCount();$('saveTop').disabled=pendingWrites>0||(!state&&!workspaceChanged)||(!dirty()&&!gridTyping&&!workspaceChanged&&workspaceSaved);$('saveCount').textContent=pendingWrites?'Сохранение…':!state&&!workspaceChanged?'Нет плана':dirty()||gridTyping?'Не сохранено: '+(dirtyCells+(gridTyping?1:0))+' изм.':!workspaceSaved||workspaceChanged?'Есть несохранённые данные':'Все изменения сохранены';$('saveCount').classList.toggle('has-unsaved',!!(dirty()||gridTyping||workspaceChanged||state&&!workspaceSaved));$('fileInfo').textContent=state?fileName+(dirty()?' · не сохранён':''):'Файл не загружен';const g=active();if(g)for(const id of ['groupName','studentCount'])$(id).classList.toggle('grid-unsaved',dirtyLines.has(g.header));}
+function refreshDirtyUI(){updateDirtyCount();$('undo').disabled=!state||(!history.length&&!gridTyping);$('saveTop').disabled=pendingWrites>0||(!state&&!workspaceChanged)||(!dirty()&&!gridTyping&&!workspaceChanged&&workspaceSaved);$('saveCount').textContent=pendingWrites?'Сохранение…':!state&&!workspaceChanged?'Нет плана':dirty()||gridTyping?'Не сохранено: '+(dirtyCells+(gridTyping?1:0))+' изм.':!workspaceSaved||workspaceChanged?'Есть несохранённые данные':'Все изменения сохранены';$('saveCount').classList.toggle('has-unsaved',!!(dirty()||gridTyping||workspaceChanged||state&&!workspaceSaved));$('fileInfo').textContent=state?fileName+(dirty()?' · не сохранён':''):'Файл не загружен';const g=active();if(g)for(const id of ['groupName','studentCount'])$(id).classList.toggle('grid-unsaved',dirtyLines.has(g.header));}
 function refreshDirtyCells(){if(!state)return;for(const td of $('tbody').querySelectorAll('td[data-grid-key]')){const i=Number(td.closest('tr').dataset.line),k=td.dataset.gridKey;td.classList.toggle('grid-unsaved',dirtyLines.has(i)&&gridValue(savedLines[i]??line(i),k)!==gridValue(line(i),k));}refreshDirtyUI();}
-function updateButtons(){ $('undo').disabled=!history.length;$('export').disabled=!state;$('preview').disabled=!state;$('clearToggle').disabled=!state;$('sumToggle').disabled=!state;refreshDirtyUI();}
+function updateButtons(){ $('undo').disabled=!state||(!history.length&&!gridTyping);$('export').disabled=!state;$('preview').disabled=!state;$('clearToggle').disabled=!state;$('sumToggle').disabled=!state;refreshDirtyUI();}
 function transaction(changes,noticeGroups=[]){const old=[];for(const [i,v] of changes){if(line(i)!==v){old.push([i,line(i)]);state.lines[i].text=v;trackDirtyLine(i);}}if(!old.length)return false;const prev=noticeGroups.map(([g,w])=>[g,new Set(g.warnings)]);for(const [g,w] of noticeGroups)g.warnings=new Set(w);history.push({old,prev});if(history.length>100)history.shift();updateButtons();return true;}
 function refreshHeaders(){for(const g of state.groups){const m=line(g.header).match(/^(\s*Группа:\s*)(.*?)(\s+Студентов:\s*)(\d+)(\s*)$/u);if(m){g.name=m[2].trim();g.students=m[4];}}}
 function renderGroups(){const labels=navLabels[navMode],entries=navEntries(),q=$('search').value.trim().toLocaleLowerCase('ru');$('navMode').value=navMode;$('groupCount').textContent=state?'('+entries.length+')':'';$('search').placeholder=labels.search;$('search').setAttribute('aria-label',labels.search);$('groups').replaceChildren();for(const entry of entries){if(!entry.label.toLocaleLowerCase('ru').includes(q))continue;const b=document.createElement('button');b.type='button';b.className='group'+(entry.id===currentNavId()?' active':'');b.setAttribute('aria-pressed',String(entry.id===currentNavId()));const name=document.createElement('span');name.textContent=entry.label;name.title=entry.label;const count=document.createElement('small');count.textContent=entry.count+' стр.';b.append(name,count);b.onclick=()=>chooseNav(entry.id);$('groups').append(b);}updateNav();}
@@ -256,9 +297,9 @@ async function load(file){if(!file||loading||!storageInitialized||pendingWrites)
 function modal(title,body,action){$('modalTitle').textContent=title;$('modalBody').replaceChildren(body);$('modalConfirm').hidden=!action;$('modalConfirm').onclick=action?()=>{$('modal').close();action();}:null;$('modalClose').textContent=action?'Отмена':'Закрыть';$('modal').showModal();}
 function paragraph(t){const p=document.createElement('p');p.textContent=t;return p;}
 function clearAction(){const g=active(),scope=$('scope').value,a=Number($('from').value)-1,b=Number($('to').value)-1;if(!Number.isInteger(a)||!Number.isInteger(b)||a<0||b>=N||a>b){status('Укажите корректный диапазон недель от 1 до 45.',true);return;}if(scope==='selected'&&!selected.size){status('Отметьте нужные строки в первом столбце.',true);return;}const targets=scope==='all'||allMode()?state.groups:[g],changes=[],warnings=[];let count=0;for(const group of targets){const ids=scope==='selected'?group.rows.filter(i=>selected.has(i)):scope==='group'&&allMode()?group.rows.filter(matches):group.rows;if(!ids.length)continue;const all=ids.length===group.rows.length;const affected=new Set(group.warnings);for(const i of ids){const old=line(i),next=clearWeeks(old,a,b);for(let w=a;w<=b;w++)if(week(old,w)!==week(next,w)){count++;if(!all)affected.add(w);}if(old!==next)changes.push([i,next]);}if(all){for(const i of group.totals){const old=line(i),next=clearWeeks(old,a,b);if(old!==next)changes.push([i,next]);}for(let w=a;w<=b;w++)affected.delete(w);}warnings.push([group,affected]);}if(!changes.length){status('В выбранном диапазоне нет чисел для очистки.');return;}const label=scope==='all'?'Все группы ('+targets.length+')':scope==='selected'?'Отмеченные строки ('+selected.size+')':allMode()?'Строки по фильтрам ('+viewRows().length+')':'Группа '+g.name;modal('Очистить недельную нагрузку?',paragraph(label+'. Недели '+(a+1)+'–'+(b+1)+'. Будет заменено на «-» '+count+' числовых ячеек дисциплин. При очистке всех строк группы очищаются и соответствующие недельные итоги. Часы, коды и остальные поля сохраняются.'),()=>{setClearOpen(false);transaction(changes,warnings);renderTable();stats();status('Очищено '+count+' числовых ячеек. Действие можно отменить.');});}
-function undo(){if(gridTyping){cancelGridTyping();return;}if(!history.length)return;const t=history.pop();for(const [i,v] of t.old){state.lines[i].text=v;trackDirtyLine(i);}for(const [g,w] of t.prev)g.warnings=w;render();status('Последнее действие отменено.');}
+function undo(){if(!state)return;if(gridTyping){cancelGridTyping();status('Текущий ввод отменён.');$('tablewrap').focus({preventScroll:true});return;}if(!history.length)return;const t=history.pop();for(const [i,v] of t.old){state.lines[i].text=v;trackDirtyLine(i);}for(const [g,w] of t.prev)g.warnings=w;render();$('tablewrap').focus({preventScroll:true});status('Последнее действие отменено.');}
 function download(){if(!state)return;if(!commitGridTyping())return;const conflicts=graphConflictCount();if(conflicts&&!confirm('В запрещённых графиком ячейках осталось значений: '+conflicts+'. Экспортировать TXT без их удаления?'))return;const text=exportText(state.lines);if(text!==serialize(state.lines)&&!confirm('TXT будет приведён к расширенному формату EduPlan. Старые программы могут его не поддерживать. Продолжить?'))return;if(state.groups.some(g=>g.warnings.size)&&!confirm('В некоторых группах недельные итоги требуют проверки. Экспортировать текущие значения без пересчёта?'))return;try{const bytes=encodeText(text,enc,bom),blob=new Blob([bytes],{type:'text/plain'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=fileName.replace(/\.txt$/i,'')+'-edited.txt';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),2000);status('TXT подготовлен к скачиванию. Для сохранения в IndexedDB нажмите «Сохранить».');}catch(e){status(e.message,true);}}
-$('importBtn').onclick=$('emptyImport').onclick=()=>$('file').click();$('file').onchange=e=>load(e.target.files[0]);$('search').oninput=renderGroups;$('undo').onclick=undo;$('clear').onclick=clearAction;$('export').onclick=download;$('groupName').onchange=$('studentCount').onchange=editHeader;$('modalClose').onclick=()=>$('modal').close();$('preview').onclick=()=>{const pre=document.createElement('pre');pre.textContent=exportText(state.lines);modal('Предпросмотр TXT',pre);};$('help').onclick=()=>modal('Работа с редактором',paragraph('В боковой панели выберите группы, преподавателей или аудитории; кнопка «Все…» открывает общий список. Клик выделяет ячейку без входа в поле. Правая кнопка мыши на преподавателе или аудитории показывает нагрузку по всем группам. Стрелки, Tab и Enter перемещают выделение; ввод с клавиатуры заменяет значение. Перетащите мышь или удерживайте Shift со стрелками для выделения диапазона. Delete очищает выделенное, Escape отменяет текущий ввод. Изменённые ячейки отмечены цветом; для записи в IndexedDB нажмите «Сохранить» или Ctrl+S. Пустое значение или 0 в недельной ячейке заменяется на «-». Для массовой очистки выберите область и диапазон недель. Часы и служебные поля сохраняются. Инструмент Σ показывает расчётные суммы по строкам и столбцам, не изменяя TXT. Итоги редактируются вручную: в исходном формате учёт подгрупп неоднозначен, поэтому редактор не пересчитывает их автоматически. При очистке всех строк группы недельные итоги выбранного диапазона очищаются вместе с ними. Старые 30-недельные TXT импортируются без изменений. При заполнении недель 31–45 или задании семестровых объёмов экспорт использует расширенный формат; кодировка и переносы строк сохраняются. Сочетание Ctrl+Z отменяет последнее подтверждённое изменение вне поля ввода.'));document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'&&!['INPUT','TEXTAREA'].includes(document.activeElement.tagName)){e.preventDefault();undo();}});window.addEventListener('beforeunload',e=>{if(pendingWrites>0||dirty()||gridTyping||workspaceChanged||!!state&&!workspaceSaved){e.preventDefault();e.returnValue='';}});let drag=0;document.addEventListener('dragenter',e=>{if(e.dataTransfer?.types.includes('Files')){e.preventDefault();drag++;$('tablewrap').classList.add('drop');}});document.addEventListener('dragover',e=>{if(e.dataTransfer?.types.includes('Files'))e.preventDefault();});document.addEventListener('dragleave',()=>{drag=Math.max(0,drag-1);if(!drag)$('tablewrap').classList.remove('drop');});document.addEventListener('drop',e=>{if(e.dataTransfer?.files.length){e.preventDefault();drag=0;$('tablewrap').classList.remove('drop');const files=[...e.dataTransfer.files];if(files.every(f=>/\.json$/i.test(f.name)))dropGraphFiles(files);else if(files.length===1)load(files[0]);else status('Перетащите один TXT или один/несколько JSON EduGraph.',true);}});
+$('importBtn').onclick=$('emptyImport').onclick=()=>$('file').click();$('file').onchange=e=>load(e.target.files[0]);$('search').oninput=renderGroups;$('undo').onclick=undo;$('clear').onclick=clearAction;$('export').onclick=download;$('groupName').onchange=$('studentCount').onchange=editHeader;$('modalClose').onclick=()=>$('modal').close();$('preview').onclick=()=>{const pre=document.createElement('pre');pre.textContent=exportText(state.lines);modal('Предпросмотр TXT',pre);};$('help').onclick=()=>modal('Работа с редактором',paragraph('В боковой панели выберите группы, преподавателей или аудитории; кнопка «Все…» открывает общий список. Клик выделяет ячейку без входа в поле. Правая кнопка мыши на преподавателе или аудитории показывает нагрузку по всем группам. Стрелки, Tab и Enter перемещают выделение; ввод с клавиатуры заменяет значение. Перетащите мышь или удерживайте Shift со стрелками для выделения диапазона. Ctrl+C копирует выделенный диапазон, Ctrl+V вставляет таблицу из буфера обмена (включая Excel). Delete очищает выделенное, Escape отменяет текущий ввод. Изменённые ячейки отмечены цветом; для записи в IndexedDB нажмите «Сохранить» или Ctrl+S. Пустое значение или 0 в недельной ячейке заменяется на «-». Для массовой очистки выберите область и диапазон недель. Часы и служебные поля сохраняются. Инструмент Σ показывает расчётные суммы по строкам и столбцам, не изменяя TXT. Итоги редактируются вручную: в исходном формате учёт подгрупп неоднозначен, поэтому редактор не пересчитывает их автоматически. При очистке всех строк группы недельные итоги выбранного диапазона очищаются вместе с ними. Старые 30-недельные TXT импортируются без изменений. При заполнении недель 31–45 или задании семестровых объёмов экспорт использует расширенный формат; кодировка и переносы строк сохраняются. Ctrl+Z отменяет текущий набор или последнее действие целиком, в том числе массовую вставку.'));document.addEventListener('keydown',e=>{if(!state||$('modal').open||e.isComposing||e.altKey||e.shiftKey||!(e.ctrlKey||e.metaKey)||e.key.toLowerCase()!=='z')return;const el=document.activeElement;if(el?.isContentEditable||el?.matches('textarea,select,input:not([readonly])'))return;e.preventDefault();undo();},true);window.addEventListener('beforeunload',e=>{if(pendingWrites>0||dirty()||gridTyping||workspaceChanged||!!state&&!workspaceSaved){e.preventDefault();e.returnValue='';}});let drag=0;document.addEventListener('dragenter',e=>{if(e.dataTransfer?.types.includes('Files')){e.preventDefault();drag++;$('tablewrap').classList.add('drop');}});document.addEventListener('dragover',e=>{if(e.dataTransfer?.types.includes('Files'))e.preventDefault();});document.addEventListener('dragleave',()=>{drag=Math.max(0,drag-1);if(!drag)$('tablewrap').classList.remove('drop');});document.addEventListener('drop',e=>{if(e.dataTransfer?.files.length){e.preventDefault();drag=0;$('tablewrap').classList.remove('drop');const files=[...e.dataTransfer.files];if(files.every(f=>/\.json$/i.test(f.name)))dropGraphFiles(files);else if(files.length===1)load(files[0]);else status('Перетащите один TXT или один/несколько JSON EduGraph.',true);}});
 
 function setClearOpen(open){if(open){setStorageOpen(false);setSumOpen(false);setColorOpen(false);}$('clearPanel').hidden=!open;$('clearToggle').setAttribute('aria-expanded',String(open));if(open)$('scope').focus();}
 $('toggleGroups').onclick=()=>{const collapsed=$('layout').classList.toggle('collapsed');$('toggleGroups').setAttribute('aria-expanded',String(!collapsed));$('toggleGroups').title=$('toggleGroups').getAttribute('aria-label')==='Свернуть список групп'?'Развернуть список групп':'Свернуть список групп';$('toggleGroups').setAttribute('aria-label',$('toggleGroups').title);};
@@ -490,6 +531,7 @@ function paintGrid(){
   for(const td of painted){td.classList.remove('grid-range','grid-active');td.removeAttribute('aria-selected');}
   painted=new Set();for(const cell of rangeCells()){cell.td.classList.add('grid-range');cell.td.setAttribute('aria-selected','true');painted.add(cell.td);}
   const cell=gridIndex.get(gridActive);if(cell)cell.td.classList.add('grid-active');
+  $('copyGrid').disabled=!state||!cell;$('pasteGrid').disabled=!state||!cell;
 }
 function pickGrid(id,extend=false,scroll=false){
   if(!gridIndex.has(id))return;
@@ -504,13 +546,13 @@ function applyGridEdits(cells,value,clear=false){
     for(const cell of cells){
       const g=owners.get(cell.i),total=g.totals.includes(cell.i),old=changes.get(cell.i)??line(cell.i);
       if(clear&&cell.k==='disc'&&total){skipped++;continue;}
-      const next=gridChange(old,cell.k,value,clear,cellAllowed(cell),total);
+      const cellValue=typeof value==='function'?value(cell):value;const cellClear=clear||typeof value==='function'&&cellValue===''&&cell.k.startsWith('semester');const next=gridChange(old,cell.k,cellValue,cellClear,cellAllowed(cell),total);
       if(next===old)continue;
       changes.set(cell.i,next);changed++;
       if(/^\d+$/.test(cell.k)){const w=Number(cell.k),set=groups.get(g)||new Set(g.warnings);if(total)set.delete(w);else set.add(w);groups.set(g,set);}
     }
-  }catch(e){status(e.message,true);return false;}
-  if(changes.size){transaction([...changes],[...groups]);if(cells.some(cell=>cell.k==='teacher'||cell.k==='room'))renderGroups();if(allMode()&&cells.some(cell=>cell.k in filterFields)){selected=new Set([...selected].filter(i=>matches(i)));refreshFilterControls();renderTable();}else if(changes.size<=20){for(const i of changes.keys())refreshGridRow(i);refreshDirtyCells();updateSums();applyFeatureColors();if(!$('colorPanel').hidden)renderColorRules();}else renderTable();stats();status((clear?'Очищено ячеек: '+changed:'Изменение принято')+' · не сохранено'+(skipped?' · итоговые названия пропущены':''));}
+  }catch(e){status((typeof value==='function'?'Вставка отменена: ':'')+e.message,true);return false;}
+  if(changes.size){transaction([...changes],[...groups]);if(cells.some(cell=>cell.k==='teacher'||cell.k==='room'))renderGroups();if(allMode()&&cells.some(cell=>cell.k in filterFields)){selected=new Set([...selected].filter(i=>matches(i)));refreshFilterControls();renderTable();}else if(changes.size<=20){for(const i of changes.keys())refreshGridRow(i);refreshDirtyCells();updateSums();applyFeatureColors();if(!$('colorPanel').hidden)renderColorRules();}else renderTable();stats();status((clear?'Очищено ячеек: '+changed:typeof value==='function'?'Вставлено ячеек: '+changed:'Изменение принято')+' · не сохранено'+(skipped?' · итоговые названия пропущены':''));}
   else if(clear)status(skipped?'Итоговые названия не очищаются.':'Выбранные ячейки уже пусты.');
   return true;
 }
@@ -573,7 +615,8 @@ document.addEventListener('pointermove',e=>{
   if(td&&wrap.contains(td))pickGrid(cellRef(td),true);
 });
 for(const event of ['pointerup','pointercancel'])document.addEventListener(event,e=>{if(gridDrag?.pointerId===e.pointerId)gridDrag=null;});
-document.addEventListener('pointerdown',e=>{if(gridTyping&&!e.target.closest('td[data-grid-key]'))commitGridTyping();},true);
+document.addEventListener('pointerdown',e=>{if(gridTyping&&!e.target.closest('td[data-grid-key],#undo,#copyGrid,#pasteGrid'))commitGridTyping();},true);
+for(const id of ['undo','copyGrid','pasteGrid'])$(id).addEventListener('pointerdown',e=>{if(e.button===0)e.preventDefault();});
 wrap.addEventListener('focusout',e=>{if(!wrap.contains(e.relatedTarget))commitGridTyping();});
 wrap.addEventListener('keydown',e=>{
   if(e.target!==wrap||!state||!gridRows.length)return;
@@ -591,7 +634,61 @@ wrap.addEventListener('keydown',e=>{
   }
   if(key.length===1){e.preventDefault();typeGrid(key);}
 });
-wrap.addEventListener('paste',e=>{if(document.activeElement!==wrap)return;const value=e.clipboardData?.getData('text/plain');if(value==null)return;e.preventDefault();if(/[\r\n\t]/.test(value)){status('Вставьте одно значение без переводов строк и табуляции.',true);return;}cancelGridTyping();const cell=gridIndex.get(gridActive);if(cell)applyGridEdits([cell],value);});
+function selectionRect(){
+  const a=gridIndex.get(gridAnchor),b=gridIndex.get(gridActive);
+  if(!a||!b)return null;
+  return {x:Math.min(a.x,b.x),y:Math.min(a.y,b.y),width:Math.abs(a.x-b.x)+1,height:Math.abs(a.y-b.y)+1};
+}
+function copyGridText(){
+  if(!state||!commitGridTyping())return null;
+  const r=selectionRect();if(!r)return null;
+  const rows=Array.from({length:r.height},(_,dy)=>Array.from({length:r.width},(_,dx)=>{
+    const cell=gridIndex.get(cellRef(gridRows[r.y+dy][r.x+dx]));
+    return gridValue(line(cell.i),cell.k);
+  }));
+  return {text:encodeClipboard(rows),count:r.width*r.height};
+}
+function pasteGridText(text){
+  if(!state||!commitGridTyping())return false;
+  try{
+    const matrix=parseClipboard(text);
+    const targets=clipboardTargets(matrix,selectionRect(),gridRows.map(row=>row.length));
+    const cells=targets.map(t=>({...gridIndex.get(cellRef(gridRows[t.y][t.x])),pasteValue:t.value}));
+    if(!applyGridEdits(cells,c=>c.pasteValue))return false;
+    const first=cells[0],last=cells[cells.length-1],a=cellId(first.i,first.k),b=cellId(last.i,last.k);
+    if(gridIndex.has(a)&&gridIndex.has(b)){gridAnchor=a;gridActive=b;paintGrid();}
+    wrap.focus({preventScroll:true});
+    return true;
+  }catch(e){status(e.message,true);return false;}
+}
+function gridHasFocus(){const el=document.activeElement;return el===wrap||!!el?.matches('input[readonly]')&&wrap.contains(el);}
+wrap.addEventListener('copy',e=>{
+  if(!gridHasFocus()||!e.clipboardData)return;
+  e.preventDefault();const copied=copyGridText();if(!copied)return;
+  e.clipboardData.setData('text/plain',copied.text);status('Скопировано ячеек: '+copied.count);
+});
+wrap.addEventListener('paste',e=>{
+  if(!gridHasFocus()||!e.clipboardData||!Array.from(e.clipboardData.types).includes('text/plain'))return;
+  e.preventDefault();pasteGridText(e.clipboardData.getData('text/plain'));
+});
+$('copyGrid').onclick=async()=>{
+  const copied=copyGridText();if(!copied)return;
+  wrap.focus({preventScroll:true});
+  try{await navigator.clipboard.writeText(copied.text);status('Скопировано ячеек: '+copied.count);}
+  catch{status('Доступ к буферу обмена ограничен. Используйте Ctrl+C в таблице.',true);}
+};
+$('pasteGrid').onclick=async()=>{
+  if(!state||!gridIndex.has(gridActive))return;
+  if(!commitGridTyping())return;
+  const targetState=state,targetAnchor=gridAnchor,targetActive=gridActive,targetTable=$('tbody').firstChild;
+  wrap.focus({preventScroll:true});
+  try{
+    const value=await navigator.clipboard.readText();
+    if(state!==targetState||gridAnchor!==targetAnchor||gridActive!==targetActive||$('tbody').firstChild!==targetTable){status('Выделение изменилось. Повторите вставку.',true);return;}
+    if(value===''){status('Буфер обмена пуст.',true);return;}
+    pasteGridText(value);
+  }catch{status('Доступ к буферу обмена ограничен. Используйте Ctrl+V в таблице.',true);}
+};
 document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s'&&(state||workspaceChanged)){e.preventDefault();savePlan();}});
 $('saveTop').onclick=()=>savePlan();
 updatePeriodControls();

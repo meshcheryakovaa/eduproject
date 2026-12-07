@@ -164,3 +164,6 @@ input.grid-unsaved{box-shadow:inset 0 0 0 2px #d97706}
 .side .group small{white-space:nowrap;flex-shrink:0;font-size:10px}
 .side .all-groups{white-space:normal;font-size:12px}
 #activeGroup{max-width:320px;overflow:hidden;text-overflow:ellipsis}
+
+/* Keep the expanded toolbar usable on short screens. */
+.layout > .rail{overflow-y:auto;overflow-x:hidden}.layout > .rail > .railbtn{flex-shrink:0}

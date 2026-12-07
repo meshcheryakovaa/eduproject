@@ -9,6 +9,14 @@ function mockRow(teacher,room,values,hours=20){
   for(const [w,v] of values)l=setWeek(l,w,String(v));
   return {text:l};
 }
+assert.deepEqual(parseClipboard('1\\t2\\r\\n3\\t4\\r\\n'),[['1','2'],['3','4']]);
+assert.deepEqual(parseClipboard('1\\t\\r\\n\\t4'),[['1',''],['','4']]);
+assert.deepEqual(parseClipboard(''),[['']]);
+assert.deepEqual(parseClipboard(encodeClipboard([['a"b','2'],['','-']])),[['a"b','2'],['','-']]);
+assert.throws(()=>parseClipboard('1\\t2\\n3'),/прямоугольную/);
+assert.deepEqual(clipboardTargets([['7']],{x:1,y:0,width:2,height:2},[4,4]).map(x=>x.value),['7','7','7','7']);
+assert.deepEqual(clipboardTargets([['1','2'],['3','4']],{x:0,y:0,width:1,height:1},[4,4]).map(x=>x.value),['1','2','3','4']);
+assert.throws(()=>clipboardTargets([['1','2']],{x:3,y:0,width:1,height:1},[4]),/границы/);
 assert.deepEqual(periodBounds('year'),[0,44]);
 assert.deepEqual(periodBounds('autumn'),[0,17]);
 assert.deepEqual(periodBounds('spring'),[18,44]);

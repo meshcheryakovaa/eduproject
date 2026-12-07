@@ -38,6 +38,15 @@ const p={groups:[{header:0,name:'A',rows:[1,2],totals:[3]},{header:4,name:'B',ro
   mockRow('Иванов И.И.-2','430',[ [0,9] ])
 ]};
 const before=JSON.stringify(p);
+assert.deepEqual(entityRows(p,'teacher','иванов и.и.'),[1,5]);
+assert.deepEqual(entityRows(p,'room','43'),[1,2]);
+assert.equal(entityRows(p,'teacher').length,4);
+assert.equal(entityRows(p,'room').length,4);
+assert.equal(entityEntries(p,'teacher').length,3);
+assert.equal(entityEntries(p,'teacher').find(x=>x.id==='иванов и.и.').count,2);
+assert.equal(entityEntries(p,'room').find(x=>x.id==='43').count,2);
+assert.equal(entityRows(p,'teacher','missing').length,0);
+assert.deepEqual(entityRows(p,'group'),[1,2,5,6]);
 const t=workloadPreviewData(p,'teacher',' Иванов И.И. ');
 assert.equal(t.groupCount,2);assert.equal(t.rows.length,2);
 assert.equal(t.weeks[0],6);assert.equal(t.weeks[18],1);assert.equal(t.weeks[44],2);

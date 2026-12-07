@@ -154,3 +154,13 @@ input.grid-unsaved{box-shadow:inset 0 0 0 2px #d97706}
 .save-bar .period-switch button[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:#fff}
 [data-theme=dark] .save-bar .period-switch button[aria-pressed=true]{background:#245d82;border-color:#487da0;color:#fff}
 #periodCaption{white-space:nowrap}
+
+/* Sidebar selector and long teacher/classroom labels. */
+.nav-mode-head{display:flex;align-items:center;gap:5px;min-width:0;margin:0 0 3px}
+.nav-mode-head select{flex:1;min-width:0;width:100%;padding:5px 3px;font-size:12px;font-weight:650}
+.nav-mode-head #groupCount{white-space:nowrap;flex-shrink:0}
+.side .group{align-items:flex-start;white-space:normal}
+.side .group span{flex:1;min-width:0;overflow-wrap:anywhere;line-height:1.35}
+.side .group small{white-space:nowrap;flex-shrink:0;font-size:10px}
+.side .all-groups{white-space:normal;font-size:12px}
+#activeGroup{max-width:320px;overflow:hidden;text-overflow:ellipsis}

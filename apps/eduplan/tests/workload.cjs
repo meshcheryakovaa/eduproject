@@ -9,6 +9,16 @@ function mockRow(teacher,room,values,hours=20){
   for(const [w,v] of values)l=setWeek(l,w,String(v));
   return {text:l};
 }
+assert.deepEqual(periodBounds('year'),[0,44]);
+assert.deepEqual(periodBounds('autumn'),[0,17]);
+assert.deepEqual(periodBounds('spring'),[18,44]);
+assert.equal(periodWeeks('autumn').length,18);
+assert.equal(periodWeeks('spring').length,27);
+assert.equal(periodWeeks('spring')[0],18);
+assert.equal(periodWeeks('spring').at(-1),44);
+assert.deepEqual(periodSemesters('spring'),[1]);
+assert.deepEqual(periodOverlap(0,44,'spring'),[18,44]);
+assert.equal(periodOverlap(0,17,'spring'),null);
 assert.equal(FIXED_WEEK_LABELS.length,52);
 assert.equal(N,45);
 assert.equal(FIXED_WEEK_LABELS[51].date,'24–31');

@@ -895,7 +895,7 @@ function openWorkloadPreview(i,key){
     const targetState=state,a=anchor,b=activeCell,body=table.tBodies[0];focus();
     try{
       const text=await navigator.clipboard.readText();if(signal.aborted)return;
-      if(state!==targetState||a!==anchor||b!==activeCell||body!==table.tBodies[0]){report('Выделение изменилось. Повторите вставку.',true);return;}
+      if(state!==targetState||typing||a!==anchor||b!==activeCell||body!==table.tBodies[0]){report('Выделение изменилось. Повторите вставку.',true);return;}
       if(text===''){report('Буфер обмена пуст.',true);return;}pasteText(text);
     }catch{if(!signal.aborted)report('Доступ к буферу ограничен. Используйте Ctrl+V.',true);}
   }
@@ -903,7 +903,7 @@ function openWorkloadPreview(i,key){
     if(saving||pendingWrites||!commitTyping())return;
     saving=true;controls();
     const ok=await persistWorkspace(true);saving=false;
-    if(signal.aborted)return;draw();report(ok?(dirty()?'Сохранена предыдущая версия. Есть несохранённые изменения.':'Изменения сохранены в IndexedDB.'):'Не удалось сохранить. Изменения остались в редакторе.',!ok);focus();
+    if(signal.aborted)return;const pending=typing;if(pending){draw();const c=index.get(pending.id);if(c){c.td.textContent=pending.text;c.td.classList.add('grid-pending');}}else draw();report(ok?(dirty()||typing?'Сохранена предыдущая версия. Есть несохранённые изменения.':'Изменения сохранены в IndexedDB.'):'Не удалось сохранить. Изменения остались в редакторе.',!ok);controls();focus();
   }
   function move(dx,dy,extend=false,tab=false){
     const c=index.get(activeCell);if(!c)return;

@@ -85,3 +85,31 @@ th.semester.spring{background:#e3efe8}
 [data-theme=dark] #table tbody td.grid-active{outline-color:#8acbff}
 input.grid-unsaved{box-shadow:inset 0 0 0 2px #d97706}
 @media(max-width:720px){.save-hint{display:none}}
+
+/* Workload context preview */
+#modal:has(.load-preview){width:min(96vw,1600px);max-width:96vw;max-height:94dvh;padding:14px 18px;background:var(--white);color:var(--ink)}
+#modal:has(.load-preview) h3{margin:0 0 10px;overflow-wrap:anywhere}
+#modal:has(.load-preview) footer{margin-top:10px}
+.load-preview{min-width:0;display:grid;gap:10px}
+.load-metrics{display:flex;flex-wrap:wrap;gap:7px}
+.load-metrics>div{border:1px solid var(--line);border-radius:6px;padding:6px 10px;min-width:100px;display:grid;gap:2px;background:var(--bg)}
+.load-metrics span{font-size:11px;color:var(--muted)}
+.load-metrics strong{font-size:17px;font-variant-numeric:tabular-nums}
+.load-tools{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.load-tools label{font-size:12px}
+.load-tools select{padding:4px 8px}
+.load-tablewrap{overflow:auto;max-height:58dvh;min-height:80px;border:1px solid var(--line);border-radius:6px}
+.load-table{min-width:max-content;border-collapse:separate;border-spacing:0;font-size:12px}
+.load-table td,.load-table th{height:28px;padding:4px 7px;white-space:nowrap;line-height:1.3}
+.load-table tbody td{background:var(--lp-row,var(--white))!important;color:var(--lp-ink,var(--ink))}
+.load-table .lp-group{position:sticky;left:0;z-index:2;min-width:96px;width:96px;font-weight:600}
+.load-table .lp-disc{min-width:220px}
+.load-table .lp-number,.load-table .lp-week{text-align:center;font-variant-numeric:tabular-nums}
+.load-table .lp-week{min-width:32px}
+.load-table .lp-boundary{border-left:2px solid var(--accent)}
+.load-table .lp-filled{font-weight:650}
+.load-table thead th,.load-table tfoot td{background:var(--bg)!important;color:var(--ink);font-weight:650}
+.load-table thead th{position:sticky;top:0;z-index:3}
+.load-table tfoot td{position:sticky;bottom:0;z-index:3;border-top:2px solid var(--line)}
+.load-table thead .lp-group,.load-table tfoot .lp-group{z-index:4}
+.load-note{font-size:11px;color:var(--muted);margin:0}

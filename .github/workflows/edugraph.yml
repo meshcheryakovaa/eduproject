@@ -25,6 +25,7 @@ jobs:
           node --check apps/edugraph/src/app.js
           python3 apps/eduplan/build.py --check
           node --check apps/eduplan/src/app.js
+          node apps/eduplan/tests/workload.cjs
           node --check apps.js
           python3 -m json.tool apps/edugraph/calendar_template.json > /dev/null
       - name: Build standalone HTML

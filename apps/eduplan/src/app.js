@@ -53,6 +53,25 @@ function gridChange(l,k,value,clear=false,allowed=true,total=false){
 }
 function diffGridKeys(before,after){if(before===after)return [];if(!isRow(before)||!isRow(after))return ['header'];return GRID_KEYS.filter(k=>gridValue(before,k)!==gridValue(after,k));}
 
+
+/** Read-only workload lookup over the whole imported plan, independent of view/filter. */
+function workloadKey(value){return String(value??'').trim().replace(/\s+/gu,' ').toLocaleLowerCase('ru');}
+function workloadPreviewData(plan,key,value){
+  if(!['teacher','room'].includes(key))return null;
+  const target=workloadKey(value);if(!target)return null;
+  const rows=[],groupHeaders=new Set(),weeks=Array(N).fill(0);
+  let planned=0,pairs=0;
+  for(const g of plan.groups)for(const i of g.rows){
+    const l=plan.lines[i].text;
+    if(workloadKey(field(l,key))!==target)continue;
+    const counts=Array.from({length:N},(_,w)=>Number(week(l,w))||0);
+    const total=counts.reduce((a,b)=>a+b,0),hours=Number(field(l,'hours'))||0;
+    rows.push({i,group:g.name,disc:field(l,'disc'),teacher:field(l,'teacher'),room:field(l,'room'),feature:field(l,'feature'),method:field(l,'method'),hours,counts,total,autumn:counts.slice(0,AUTUMN).reduce((a,b)=>a+b,0),spring:counts.slice(AUTUMN).reduce((a,b)=>a+b,0)});
+    groupHeaders.add(g.header);planned+=hours;pairs+=total;counts.forEach((v,w)=>weeks[w]+=v);
+  }
+  return {rows,groupCount:groupHeaders.size,weeks,planned,pairs,autumn:weeks.slice(0,AUTUMN).reduce((a,b)=>a+b,0),spring:weeks.slice(AUTUMN).reduce((a,b)=>a+b,0)};
+}
+
 // Application
 const $=id=>document.getElementById(id);let state=null,current=0,selected=new Set(),history=[],original='',fileName='',enc='utf-8',bom=false,loading=false;
 const active=()=>state?.groups[current];const line=i=>state.lines[i].text;
@@ -78,7 +97,7 @@ function refreshHeaders(){for(const g of state.groups){const m=line(g.header).ma
 function renderGroups(){const query=$('search').value.toLowerCase();$('groups').replaceChildren();state.groups.forEach((g,i)=>{if(!g.name.toLowerCase().includes(query))return;const b=document.createElement('button');b.className='group'+(i===current?' active':'');const name=document.createElement('span');name.textContent=g.name;const count=document.createElement('small');count.textContent=g.rows.length+' стр.';b.append(name,count);b.onclick=()=>navigate(i);$('groups').append(b);});updateNav();}
 function stats(){if(allMode()){const rows=viewRows();$('nRows').textContent=rows.length;$('nHours').textContent=rows.reduce((n,i)=>n+Number(field(line(i),'hours')),0);$('nFilled').textContent=rows.reduce((n,i)=>n+Array.from({length:N},(_,w)=>/^\d+$/.test(week(line(i),w))?1:0).reduce((a,b)=>a+b,0),0);const warnings=state.groups.filter(g=>g.warnings.size).length;$('warning').textContent=(warnings?'Групп с итогами, требующими проверки: '+warnings+'. ':'')+(state.unknown.length?'Нераспознанных строк: '+state.unknown.length+'.':'');$('warning').hidden=!$('warning').textContent;return;}const g=active();if(!g)return;$('nRows').textContent=g.rows.length;$('nHours').textContent=g.totals.length?field(line(g.totals[0]),'hours'):'—';$('nFilled').textContent=g.rows.reduce((a,i)=>a+Array.from({length:N},(_,w)=>/^\d+$/.test(week(line(i),w))?1:0).reduce((x,y)=>x+y,0),0);let msg=[];if(g.warnings.size)msg.push('После изменений проверьте исходные итоги за недели: '+[...g.warnings].sort((a,b)=>a-b).map(i=>i+1).join(', ')+'. Автоматический пересчёт не применяется.');if(state.unknown.length)msg.push('Нераспознанных строк: '+state.unknown.length+'. Они сохраняются без изменений.');$('warning').textContent=msg.join(' ');$('warning').hidden=!msg.length;}
 function mark(input,v){input.classList.toggle('empty',v==='-');input.classList.toggle('filled',/^\d+$/.test(v));}
-function inputCell(tr,i,key,total){const td=document.createElement('td'),inp=document.createElement('input');const isWeek=typeof key==='number';td.className=isWeek?'num':key;if(isWeek&&key===AUTUMN)td.classList.add('semester-boundary');td.dataset.gridKey=String(key);inp.value=gridValue(line(i),String(key));inp.setAttribute('aria-label',(total?'Итого: ':field(line(i),'disc')+': ')+(isWeek?'неделя '+(key+1):({disc:'дисциплина',hours:'часы',flag:'признак',method:'как',teacher:'преподаватель',feature:'особенности',room:'аудитория'}[key])));if(isWeek){inp.inputMode='numeric';mark(inp,inp.value);graphCellState(td,inp,i,key,total);}inp.readOnly=true;inp.tabIndex=-1;td.append(inp);tr.append(td);}
+function inputCell(tr,i,key,total){const td=document.createElement('td'),inp=document.createElement('input');const isWeek=typeof key==='number';td.className=isWeek?'num':key;if(isWeek&&key===AUTUMN)td.classList.add('semester-boundary');td.dataset.gridKey=String(key);inp.value=gridValue(line(i),String(key));inp.setAttribute('aria-label',(total?'Итого: ':field(line(i),'disc')+': ')+(isWeek?'неделя '+(key+1):({disc:'дисциплина',hours:'часы',flag:'признак',method:'как',teacher:'преподаватель',feature:'особенности',room:'аудитория'}[key])));if(isWeek){inp.inputMode='numeric';mark(inp,inp.value);graphCellState(td,inp,i,key,total);}if(!total&&(key==='teacher'||key==='room')){td.title=inp.title='Правая кнопка мыши — нагрузка по всем группам';}inp.readOnly=true;inp.tabIndex=-1;td.append(inp);tr.append(td);}
 
 function refreshSemesterCells(tr,i){const values=semesterValues(line(i)),annual=field(line(i),'hours');for(const inp of tr.querySelectorAll('input[data-semester]')){const s=Number(inp.dataset.semester);inp.value=values[s]??'';inp.placeholder='—';const allocated=2*rowSum(i,s===0?0:AUTUMN,s===0?AUTUMN-1:N-1);inp.title=(s===0?'Осень, недели 1–18':'Весна, недели 19–45')+' · исходный/текущий годовой объём: '+annual+' ч · распределено: '+allocated+' ч'+(values[s]===null?' · семестровый объём не задан':' · план: '+values[s]+' ч');inp.closest('td').title=inp.title;inp.classList.toggle('semester-unknown',values[s]===null);inp.classList.toggle('semester-mismatch',values[s]!==null&&values[s]!==allocated);}}
 function semesterCell(tr,i,s){const td=document.createElement('td'),inp=document.createElement('input');td.className='semester '+(s===0?'autumn':'spring');td.dataset.gridKey='semester'+s;inp.dataset.semester=String(s);inp.readOnly=true;inp.tabIndex=-1;inp.inputMode='numeric';inp.setAttribute('aria-label',field(line(i),'disc')+' · '+(s===0?'осень':'весна')+' · часы');td.append(inp);tr.append(td);refreshSemesterCells(tr,i);}
@@ -92,7 +111,7 @@ function paragraph(t){const p=document.createElement('p');p.textContent=t;return
 function clearAction(){const g=active(),scope=$('scope').value,a=Number($('from').value)-1,b=Number($('to').value)-1;if(!Number.isInteger(a)||!Number.isInteger(b)||a<0||b>=N||a>b){status('Укажите корректный диапазон недель от 1 до 45.',true);return;}if(scope==='selected'&&!selected.size){status('Отметьте нужные строки в первом столбце.',true);return;}const targets=scope==='all'||allMode()?state.groups:[g],changes=[],warnings=[];let count=0;for(const group of targets){const ids=scope==='selected'?group.rows.filter(i=>selected.has(i)):scope==='group'&&allMode()?group.rows.filter(matches):group.rows;if(!ids.length)continue;const all=ids.length===group.rows.length;const affected=new Set(group.warnings);for(const i of ids){const old=line(i),next=clearWeeks(old,a,b);for(let w=a;w<=b;w++)if(week(old,w)!==week(next,w)){count++;if(!all)affected.add(w);}if(old!==next)changes.push([i,next]);}if(all){for(const i of group.totals){const old=line(i),next=clearWeeks(old,a,b);if(old!==next)changes.push([i,next]);}for(let w=a;w<=b;w++)affected.delete(w);}warnings.push([group,affected]);}if(!changes.length){status('В выбранном диапазоне нет чисел для очистки.');return;}const label=scope==='all'?'Все группы ('+targets.length+')':scope==='selected'?'Отмеченные строки ('+selected.size+')':allMode()?'Строки по фильтрам ('+viewRows().length+')':'Группа '+g.name;modal('Очистить недельную нагрузку?',paragraph(label+'. Недели '+(a+1)+'–'+(b+1)+'. Будет заменено на «-» '+count+' числовых ячеек дисциплин. При очистке всех строк группы очищаются и соответствующие недельные итоги. Часы, коды и остальные поля сохраняются.'),()=>{setClearOpen(false);transaction(changes,warnings);renderTable();stats();status('Очищено '+count+' числовых ячеек. Действие можно отменить.');});}
 function undo(){if(gridTyping){cancelGridTyping();return;}if(!history.length)return;const t=history.pop();for(const [i,v] of t.old){state.lines[i].text=v;trackDirtyLine(i);}for(const [g,w] of t.prev)g.warnings=w;render();status('Последнее действие отменено.');}
 function download(){if(!state)return;if(!commitGridTyping())return;const conflicts=graphConflictCount();if(conflicts&&!confirm('В запрещённых графиком ячейках осталось значений: '+conflicts+'. Экспортировать TXT без их удаления?'))return;const text=exportText(state.lines);if(text!==serialize(state.lines)&&!confirm('TXT будет приведён к расширенному формату EduPlan. Старые программы могут его не поддерживать. Продолжить?'))return;if(state.groups.some(g=>g.warnings.size)&&!confirm('В некоторых группах недельные итоги требуют проверки. Экспортировать текущие значения без пересчёта?'))return;try{const bytes=encodeText(text,enc,bom),blob=new Blob([bytes],{type:'text/plain'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=fileName.replace(/\.txt$/i,'')+'-edited.txt';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),2000);status('TXT подготовлен к скачиванию. Для сохранения в IndexedDB нажмите «Сохранить».');}catch(e){status(e.message,true);}}
-$('importBtn').onclick=$('emptyImport').onclick=()=>$('file').click();$('file').onchange=e=>load(e.target.files[0]);$('search').oninput=renderGroups;$('undo').onclick=undo;$('clear').onclick=clearAction;$('export').onclick=download;$('groupName').onchange=$('studentCount').onchange=editHeader;$('modalClose').onclick=()=>$('modal').close();$('preview').onclick=()=>{const pre=document.createElement('pre');pre.textContent=exportText(state.lines);modal('Предпросмотр TXT',pre);};$('help').onclick=()=>modal('Работа с редактором',paragraph('Клик выделяет ячейку без входа в поле. Стрелки, Tab и Enter перемещают выделение; ввод с клавиатуры заменяет значение. Перетащите мышь или удерживайте Shift со стрелками для выделения диапазона. Delete очищает выделенное, Escape отменяет текущий ввод. Изменённые ячейки отмечены цветом; для записи в IndexedDB нажмите «Сохранить» или Ctrl+S. Пустое значение или 0 в недельной ячейке заменяется на «-». Для массовой очистки выберите область и диапазон недель. Часы и служебные поля сохраняются. Инструмент Σ показывает расчётные суммы по строкам и столбцам, не изменяя TXT. Итоги редактируются вручную: в исходном формате учёт подгрупп неоднозначен, поэтому редактор не пересчитывает их автоматически. При очистке всех строк группы недельные итоги выбранного диапазона очищаются вместе с ними. Старые 30-недельные TXT импортируются без изменений. При заполнении недель 31–45 или задании семестровых объёмов экспорт использует расширенный формат; кодировка и переносы строк сохраняются. Сочетание Ctrl+Z отменяет последнее подтверждённое изменение вне поля ввода.'));document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'&&!['INPUT','TEXTAREA'].includes(document.activeElement.tagName)){e.preventDefault();undo();}});window.addEventListener('beforeunload',e=>{if(pendingWrites>0||dirty()||gridTyping||workspaceChanged||!!state&&!workspaceSaved){e.preventDefault();e.returnValue='';}});let drag=0;document.addEventListener('dragenter',e=>{if(e.dataTransfer?.types.includes('Files')){e.preventDefault();drag++;$('tablewrap').classList.add('drop');}});document.addEventListener('dragover',e=>{if(e.dataTransfer?.types.includes('Files'))e.preventDefault();});document.addEventListener('dragleave',()=>{drag=Math.max(0,drag-1);if(!drag)$('tablewrap').classList.remove('drop');});document.addEventListener('drop',e=>{if(e.dataTransfer?.files.length){e.preventDefault();drag=0;$('tablewrap').classList.remove('drop');const files=[...e.dataTransfer.files];if(files.every(f=>/\.json$/i.test(f.name)))dropGraphFiles(files);else if(files.length===1)load(files[0]);else status('Перетащите один TXT или один/несколько JSON EduGraph.',true);}});
+$('importBtn').onclick=$('emptyImport').onclick=()=>$('file').click();$('file').onchange=e=>load(e.target.files[0]);$('search').oninput=renderGroups;$('undo').onclick=undo;$('clear').onclick=clearAction;$('export').onclick=download;$('groupName').onchange=$('studentCount').onchange=editHeader;$('modalClose').onclick=()=>$('modal').close();$('preview').onclick=()=>{const pre=document.createElement('pre');pre.textContent=exportText(state.lines);modal('Предпросмотр TXT',pre);};$('help').onclick=()=>modal('Работа с редактором',paragraph('Клик выделяет ячейку без входа в поле. Правая кнопка мыши на преподавателе или аудитории показывает нагрузку по всем группам. Стрелки, Tab и Enter перемещают выделение; ввод с клавиатуры заменяет значение. Перетащите мышь или удерживайте Shift со стрелками для выделения диапазона. Delete очищает выделенное, Escape отменяет текущий ввод. Изменённые ячейки отмечены цветом; для записи в IndexedDB нажмите «Сохранить» или Ctrl+S. Пустое значение или 0 в недельной ячейке заменяется на «-». Для массовой очистки выберите область и диапазон недель. Часы и служебные поля сохраняются. Инструмент Σ показывает расчётные суммы по строкам и столбцам, не изменяя TXT. Итоги редактируются вручную: в исходном формате учёт подгрупп неоднозначен, поэтому редактор не пересчитывает их автоматически. При очистке всех строк группы недельные итоги выбранного диапазона очищаются вместе с ними. Старые 30-недельные TXT импортируются без изменений. При заполнении недель 31–45 или задании семестровых объёмов экспорт использует расширенный формат; кодировка и переносы строк сохраняются. Сочетание Ctrl+Z отменяет последнее подтверждённое изменение вне поля ввода.'));document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'&&!['INPUT','TEXTAREA'].includes(document.activeElement.tagName)){e.preventDefault();undo();}});window.addEventListener('beforeunload',e=>{if(pendingWrites>0||dirty()||gridTyping||workspaceChanged||!!state&&!workspaceSaved){e.preventDefault();e.returnValue='';}});let drag=0;document.addEventListener('dragenter',e=>{if(e.dataTransfer?.types.includes('Files')){e.preventDefault();drag++;$('tablewrap').classList.add('drop');}});document.addEventListener('dragover',e=>{if(e.dataTransfer?.types.includes('Files'))e.preventDefault();});document.addEventListener('dragleave',()=>{drag=Math.max(0,drag-1);if(!drag)$('tablewrap').classList.remove('drop');});document.addEventListener('drop',e=>{if(e.dataTransfer?.files.length){e.preventDefault();drag=0;$('tablewrap').classList.remove('drop');const files=[...e.dataTransfer.files];if(files.every(f=>/\.json$/i.test(f.name)))dropGraphFiles(files);else if(files.length===1)load(files[0]);else status('Перетащите один TXT или один/несколько JSON EduGraph.',true);}});
 
 function setClearOpen(open){if(open){setStorageOpen(false);setSumOpen(false);setColorOpen(false);}$('clearPanel').hidden=!open;$('clearToggle').setAttribute('aria-expanded',String(open));if(open)$('scope').focus();}
 $('toggleGroups').onclick=()=>{const collapsed=$('layout').classList.toggle('collapsed');$('toggleGroups').setAttribute('aria-expanded',String(!collapsed));$('toggleGroups').title=$('toggleGroups').getAttribute('aria-label')==='Свернуть список групп'?'Развернуть список групп':'Свернуть список групп';$('toggleGroups').setAttribute('aria-label',$('toggleGroups').title);};
@@ -430,3 +449,75 @@ document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLower
 $('saveTop').onclick=()=>savePlan();
 
 initializeStorage();
+
+
+/* Read-only context preview, separate from the editable grid. */
+function openWorkloadPreview(i,key){
+  if(!state||$('modal').open||!['teacher','room'].includes(key)||!owners.get(i)?.rows.includes(i))return;
+  if(!commitGridTyping())return;
+  const value=field(line(i),key),data=workloadPreviewData(state,key,value);
+  if(!data||!data.rows.length)return;
+  const box=document.createElement('section');box.className='load-preview';
+  const info=document.createElement('div');info.className='load-metrics';
+  for(const [label,v] of [['Групп',data.groupCount],['Строк',data.rows.length],['План, ч',data.planned],['Распределено, пар',data.pairs],['Распределено, ч',2*data.pairs],['Осень, пар',data.autumn],['Весна, пар',data.spring]]){
+    const metric=document.createElement('div'),caption=document.createElement('span'),number=document.createElement('strong');
+    caption.textContent=label;number.textContent=String(v);metric.append(caption,number);info.append(metric);
+  }
+  const tools=document.createElement('div');tools.className='load-tools';
+  const selector=document.createElement('select');selector.setAttribute('aria-label','Период нагрузки');
+  for(const [v,t] of [['all','Все 45 недель'],['autumn','Осень · 1–18'],['spring','Весна · 19–45']]){
+    const opt=document.createElement('option');opt.value=v;opt.textContent=t;selector.append(opt);
+  }
+  const rangeTotal=document.createElement('strong');rangeTotal.setAttribute('aria-live','polite');
+  const label=document.createElement('label');label.textContent='Период: ';label.append(selector);
+  tools.append(label,rangeTotal);
+  const wrapPreview=document.createElement('div');wrapPreview.className='load-tablewrap';wrapPreview.tabIndex=0;wrapPreview.setAttribute('aria-label','Таблица нагрузки, горизонтальная и вертикальная прокрутка');
+  const table=document.createElement('table');table.className='load-table';table.setAttribute('aria-label','Нагрузка по всем группам');
+  const note=paragraph('Все совпадающие строки текущего плана, включая несохранённые изменения. Числа — пары; 1 пара = 2 академических часа. Подгруппы и потоки суммируются по строкам без устранения совпадений; это не расчёт уникальных занятий или занятости по времени. Баланс не включён.');
+  note.className='load-note';
+  function draw(){
+    const a=selector.value==='spring'?AUTUMN:0,b=selector.value==='autumn'?AUTUMN:N;
+    const sum=values=>values.slice(a,b).reduce((n,v)=>n+v,0);
+    const shown=Array.from({length:b-a},(_,j)=>j+a);
+    rangeTotal.textContent='За период: '+sum(data.weeks)+' пар / '+2*sum(data.weeks)+' ч';
+    function cell(tr,tag,cls,value,title){
+      const el=document.createElement(tag);el.className=cls;el.textContent=String(value??'');if(title)el.title=title;if(tag==='th')el.scope='col';tr.append(el);return el;
+    }
+    const head=document.createElement('thead'),hr=document.createElement('tr');
+    for(const [cls,t] of [['lp-group','Группа'],['lp-disc','Дисциплина'],['lp-meta','Особ-ти'],['lp-meta',key==='teacher'?'Аудитория':'Преподаватель'],['lp-meta','Как?'],['lp-number','План, ч (год)'],['lp-number','Σ пар'],['lp-number','Σ ч']])cell(hr,'th',cls,t);
+    for(const w of shown)cell(hr,'th','lp-week'+(w===AUTUMN?' lp-boundary':''),w+1,'Неделя '+(w+1));head.append(hr);
+    const body=document.createElement('tbody');
+    for(const r of data.rows){
+      const tr=document.createElement('tr');
+      if(featureSettings.enabled&&featureSettings.rules.get(r.feature)?.enabled){
+        const rule=featureSettings.rules.get(r.feature),color=theme==='dark'?darkFeatureColor(rule.color):rule.color;
+        tr.style.setProperty('--lp-row',color);tr.style.setProperty('--lp-ink',featureInk(color));
+      }
+      cell(tr,'td','lp-group',r.group);cell(tr,'td','lp-disc',r.disc,r.disc);
+      cell(tr,'td','lp-meta',r.feature||'—');cell(tr,'td','lp-meta',(key==='teacher'?r.room:r.teacher)||'—');
+      cell(tr,'td','lp-meta',r.method||'—');cell(tr,'td','lp-number',r.hours);
+      const n=sum(r.counts);cell(tr,'td','lp-number',n);cell(tr,'td','lp-number',2*n);
+      for(const w of shown)cell(tr,'td','lp-week'+(w===AUTUMN?' lp-boundary':'')+(r.counts[w]?' lp-filled':''),r.counts[w]||'–');
+      body.append(tr);
+    }
+    const foot=document.createElement('tfoot'),fr=document.createElement('tr');
+    for(const [cls,t] of [['lp-group','Σ'],['lp-disc','Итого по строкам'],['lp-meta',''],['lp-meta',''],['lp-meta',''],['lp-number',data.planned],['lp-number',sum(data.weeks)],['lp-number',2*sum(data.weeks)]])cell(fr,'td',cls,t);
+    for(const w of shown)cell(fr,'td','lp-week'+(w===AUTUMN?' lp-boundary':''),data.weeks[w]);foot.append(fr);
+    table.replaceChildren(head,body,foot);wrapPreview.scrollLeft=0;wrapPreview.scrollTop=0;
+  }
+  selector.addEventListener('change',draw);wrapPreview.append(table);box.append(info,tools,wrapPreview,note);draw();
+  modal((key==='teacher'?'Нагрузка преподавателя: ':'Нагрузка аудитории: ')+value,box);
+}
+$('tablewrap').addEventListener('contextmenu',e=>{
+  const td=e.target.closest('td[data-grid-key="teacher"],td[data-grid-key="room"]');
+  if(!td||!state||!$('tbody').contains(td))return;
+  const i=Number(td.closest('tr').dataset.line),key=td.dataset.gridKey;
+  if(!owners.get(i)?.rows.includes(i))return;
+  e.preventDefault();openWorkloadPreview(i,key);
+});
+$('tablewrap').addEventListener('keydown',e=>{
+  if(e.key!=='ContextMenu'&&!(e.shiftKey&&e.key==='F10'))return;
+  const cell=gridIndex.get(gridActive);
+  if(!cell||!['teacher','room'].includes(cell.k))return;
+  e.preventDefault();openWorkloadPreview(cell.i,cell.k);
+});

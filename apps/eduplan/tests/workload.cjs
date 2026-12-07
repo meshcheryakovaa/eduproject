@@ -1,0 +1,28 @@
+'use strict';
+const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
+const src=fs.readFileSync(__dirname+'/../src/app.js','utf8');
+const pure=src.split('// Application')[0];
+vm.runInNewContext(pure+`
+function mockRow(teacher,room,values,hours=20){
+  let l='¦'+'Дисциплина'.padEnd(30)+'='+String(hours).padStart(4)+' '+Array(45).fill('  -').join('')+' '.repeat(48)+'¦';
+  l=setField(l,'teacher',teacher);l=setField(l,'room',room);
+  for(const [w,v] of values)l=setWeek(l,w,String(v));
+  return {text:l};
+}
+const p={groups:[{header:0,name:'A',rows:[1,2],totals:[3]},{header:4,name:'B',rows:[5,6],totals:[]}],lines:[
+  {text:''},mockRow('Иванов И.И.','43',[ [0,2],[18,1] ]),
+  mockRow('Петров П.П.','43',[ [0,3] ]),
+  mockRow('Иванов И.И.','43',[ [0,99] ]),
+  {text:''},mockRow('иванов И.И.','44',[ [0,4],[44,2] ]),
+  mockRow('Иванов И.И.-2','430',[ [0,9] ])
+]};
+const before=JSON.stringify(p);
+const t=workloadPreviewData(p,'teacher',' Иванов И.И. ');
+assert.equal(t.groupCount,2);assert.equal(t.rows.length,2);
+assert.equal(t.weeks[0],6);assert.equal(t.weeks[18],1);assert.equal(t.weeks[44],2);
+assert.equal(t.pairs,9);assert.equal(t.autumn,6);assert.equal(t.spring,3);assert.equal(t.planned,40);
+const r=workloadPreviewData(p,'room','43');
+assert.equal(r.rows.length,2);assert.equal(r.groupCount,1);assert.equal(r.pairs,6);
+assert.equal(workloadPreviewData(p,'teacher','').valueOf?.(),null);
+`.replace("assert.equal(workloadPreviewData(p,'teacher','').valueOf?.(),null);","assert.equal(workloadPreviewData(p,'teacher',''),null);assert.equal(workloadPreviewData(p,'room','missing').rows.length,0);assert.equal(JSON.stringify(p),before);"),{assert});
+console.log('Workload preview tests passed');

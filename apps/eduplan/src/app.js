@@ -72,6 +72,32 @@ function workloadPreviewData(plan,key,value){
   return {rows,groupCount:groupHeaders.size,weeks,planned,pairs,autumn:weeks.slice(0,AUTUMN).reduce((a,b)=>a+b,0),spring:weeks.slice(AUTUMN).reduce((a,b)=>a+b,0)};
 }
 
+
+/* Permanent display calendar. These labels are not tied to the current year or EduGraph. */
+const FIXED_WEEK_MONTHS=[
+  ['Сентябрь',['1–7','8–14','15–21','22–28','29–5']],
+  ['Октябрь',['6–12','13–19','20–26','27–2']],
+  ['Ноябрь',['3–9','10–16','17–23','24–30']],
+  ['Декабрь',['1–7','8–14','15–21','22–28','29–4']],
+  ['Январь',['5–11','12–18','19–25','26–1']],
+  ['Февраль',['2–8','9–15','16–22','23–1']],
+  ['Март',['2–8','9–15','16–22','23–29','30–5']],
+  ['Апрель',['6–12','13–19','20–26','27–3']],
+  ['Май',['4–10','11–17','18–24','25–31']],
+  ['Июнь',['1–7','8–14','15–21','22–28','29–5']],
+  ['Июль',['6–12']]
+];
+const FIXED_WEEK_LABELS=FIXED_WEEK_MONTHS.flatMap(([month,dates])=>dates.map(date=>({month,date})));
+function fixedMonthSpans(shown){
+  const spans=[];
+  for(const w of shown){
+    const month=FIXED_WEEK_LABELS[w].month,last=spans[spans.length-1];
+    if(last&&last.month===month)last.span++;
+    else spans.push({month,span:1});
+  }
+  return spans;
+}
+
 // Application
 const $=id=>document.getElementById(id);let state=null,current=0,selected=new Set(),history=[],original='',fileName='',enc='utf-8',bom=false,loading=false;
 const active=()=>state?.groups[current];const line=i=>state.lines[i].text;
@@ -102,7 +128,43 @@ function inputCell(tr,i,key,total){const td=document.createElement('td'),inp=doc
 function refreshSemesterCells(tr,i){const values=semesterValues(line(i)),annual=field(line(i),'hours');for(const inp of tr.querySelectorAll('input[data-semester]')){const s=Number(inp.dataset.semester);inp.value=values[s]??'';inp.placeholder='—';const allocated=2*rowSum(i,s===0?0:AUTUMN,s===0?AUTUMN-1:N-1);inp.title=(s===0?'Осень, недели 1–18':'Весна, недели 19–45')+' · исходный/текущий годовой объём: '+annual+' ч · распределено: '+allocated+' ч'+(values[s]===null?' · семестровый объём не задан':' · план: '+values[s]+' ч');inp.closest('td').title=inp.title;inp.classList.toggle('semester-unknown',values[s]===null);inp.classList.toggle('semester-mismatch',values[s]!==null&&values[s]!==allocated);}}
 function semesterCell(tr,i,s){const td=document.createElement('td'),inp=document.createElement('input');td.className='semester '+(s===0?'autumn':'spring');td.dataset.gridKey='semester'+s;inp.dataset.semester=String(s);inp.readOnly=true;inp.tabIndex=-1;inp.inputMode='numeric';inp.setAttribute('aria-label',field(line(i),'disc')+' · '+(s===0?'осень':'весна')+' · часы');td.append(inp);tr.append(td);refreshSemesterCells(tr,i);}
 
-function renderTable(){const g=viewGroup(),head=document.createElement('tr');const columns=[['check',''],...(allMode()?[['groupcol','Группа']]:[]),['disc','Дисциплина'],['semester autumn','Осень'],['semester spring','Весна'],['calc-row','Σ пар'],['calc-row diff','Δ ч'],['flag','Пр.'],...Array.from({length:N},(_,i)=>['num',String(i+1)]),['method','Как?'],['teacher','Преподаватель'],['feature','Особ-ти'],['room','Аудитория']];for(const [cls,t] of columns){const th=document.createElement('th');th.className=cls;if(cls==='check'){const box=document.createElement('input');box.type='checkbox';box.setAttribute('aria-label','Выбрать все дисциплины');box.checked=g.rows.length>0&&g.rows.every(i=>selected.has(i));box.indeterminate=!box.checked&&g.rows.some(i=>selected.has(i));box.title=allMode()?'Отметить все строки по фильтрам, включая другие страницы':'Отметить все дисциплины группы';box.onchange=()=>{selected=box.checked?new Set(g.rows):new Set();renderTable();};th.append(box);}else{th.textContent=t;if(cls==='num'&&Number(t)%5===0)th.classList.add('weekend');if(cls==='calc-row')th.title='Сумма недельных значений в выбранном диапазоне';if(cls==='calc-row diff')th.title='Часы по плану минус 2 × сумма всех 45 недель';if(cls==='semester autumn')th.title='Плановый объём часов за недели 1–18';if(cls==='semester spring')th.title='Плановый объём часов за недели 19–45';if(cls==='num'&&Number(t)===19)th.classList.add('semester-boundary');if(cls==='flag')th.title='Служебный признак исходного файла';}head.append(th);}$('thead').replaceChildren(head);const frag=document.createDocumentFragment();for(const i of [...pageRows(g.rows),...g.totals]){const total=g.totals.includes(i),tr=document.createElement('tr');if(total)tr.className='total';else if(selected.has(i))tr.className='selected';const td=document.createElement('td');td.className='check';if(!total){const ch=document.createElement('input');ch.type='checkbox';ch.checked=selected.has(i);ch.setAttribute('aria-label','Выбрать '+field(line(i),'disc'));ch.onchange=()=>{if(ch.checked)selected.add(i);else selected.delete(i);tr.classList.toggle('selected',ch.checked);const all=$('thead').querySelector('input');all.checked=g.rows.every(j=>selected.has(j));all.indeterminate=selected.size>0&&!all.checked;updateSums();};td.append(ch);}tr.append(td);if(allMode()){const groupCell=document.createElement('td');groupCell.className='groupcol';groupCell.textContent=owners.get(i).name;groupCell.title=owners.get(i).name;tr.append(groupCell);}tr.dataset.line=i;inputCell(tr,i,'disc',total);semesterCell(tr,i,0);semesterCell(tr,i,1);for(const cls of ['calc-row','calc-row diff']){const c=document.createElement('td');c.className=cls;tr.append(c);}for(const key of ['flag',...Array.from({length:N},(_,j)=>j),'method','teacher','feature','room'])inputCell(tr,i,key,total);frag.append(tr);}$('tbody').replaceChildren(frag);if(allMode()&&!g.rows.length){const tr=document.createElement('tr');tr.className='no-match';const td=document.createElement('td');td.className='no-results';td.colSpan=columns.length;td.textContent='Нет строк, соответствующих фильтрам. Сбросьте фильтры или выберите другие значения.';tr.append(td);$('tbody').append(tr);}updateSums();applyFeatureColors();if(!$('colorPanel').hidden)renderColorRules();refreshGraphDisplay();rebuildGrid();refreshDirtyCells();}
+
+/* Reuse the fixed three-row header while retaining the original weekly cells,
+   event handlers, and calendar color swatches. */
+function fixedCalendarHeader(head,original,shown,weekSelector){
+  const months=document.createElement('tr'),dates=document.createElement('tr'),weeks=document.createElement('tr');
+  months.className='fixed-month-row';dates.className='fixed-date-row';weeks.className='fixed-week-row';
+  function th(row,cls,value,span=1){
+    const el=document.createElement('th');el.className=cls;el.textContent=value;
+    el.colSpan=span;row.append(el);return el;
+  }
+  let inserted=false;
+  for(const el of [...original.children]){
+    if(el.matches(weekSelector)){
+      if(!inserted){
+        inserted=true;
+        th(months,'fixed-calendar-label','Мес.');
+        th(dates,'fixed-calendar-label','Числа');
+        th(weeks,'fixed-calendar-label','Нед.');
+        for(const m of fixedMonthSpans(shown))th(months,'fixed-calendar-month',m.month,m.span);
+        for(const w of shown){
+          const d=th(dates,'fixed-calendar-date'+(w===AUTUMN?' fixed-calendar-boundary':''),'');
+          const label=document.createElement('span');label.textContent=FIXED_WEEK_LABELS[w].date;
+          d.append(label);d.title='Неделя '+(w+1)+' · '+FIXED_WEEK_LABELS[w].month+' · '+FIXED_WEEK_LABELS[w].date;
+        }
+      }
+      weeks.append(el);
+    }else{
+      el.rowSpan=3;el.classList.add('fixed-calendar-side');months.append(el);
+    }
+  }
+  head.replaceChildren(months,dates,weeks);
+}
+function fixedCalendarSpacer(tr){
+  const td=document.createElement('td');td.className='fixed-calendar-spacer';td.setAttribute('aria-hidden','true');tr.append(td);return td;
+}
+
+function renderTable(){const g=viewGroup(),head=document.createElement('tr');const columns=[['check',''],...(allMode()?[['groupcol','Группа']]:[]),['disc','Дисциплина'],['semester autumn','Осень'],['semester spring','Весна'],['calc-row','Σ пар'],['calc-row diff','Δ ч'],['flag','Пр.'],...Array.from({length:N},(_,i)=>['num',String(i+1)]),['method','Как?'],['teacher','Преподаватель'],['feature','Особ-ти'],['room','Аудитория']];for(const [cls,t] of columns){const th=document.createElement('th');th.className=cls;if(cls==='check'){const box=document.createElement('input');box.type='checkbox';box.setAttribute('aria-label','Выбрать все дисциплины');box.checked=g.rows.length>0&&g.rows.every(i=>selected.has(i));box.indeterminate=!box.checked&&g.rows.some(i=>selected.has(i));box.title=allMode()?'Отметить все строки по фильтрам, включая другие страницы':'Отметить все дисциплины группы';box.onchange=()=>{selected=box.checked?new Set(g.rows):new Set();renderTable();};th.append(box);}else{th.textContent=t;if(cls==='num'&&Number(t)%5===0)th.classList.add('weekend');if(cls==='calc-row')th.title='Сумма недельных значений в выбранном диапазоне';if(cls==='calc-row diff')th.title='Часы по плану минус 2 × сумма всех 45 недель';if(cls==='semester autumn')th.title='Плановый объём часов за недели 1–18';if(cls==='semester spring')th.title='Плановый объём часов за недели 19–45';if(cls==='num'&&Number(t)===19)th.classList.add('semester-boundary');if(cls==='flag')th.title='Служебный признак исходного файла';}head.append(th);}fixedCalendarHeader($('thead'),head,Array.from({length:N},(_,w)=>w),'th.num');const frag=document.createDocumentFragment();for(const i of [...pageRows(g.rows),...g.totals]){const total=g.totals.includes(i),tr=document.createElement('tr');if(total)tr.className='total';else if(selected.has(i))tr.className='selected';const td=document.createElement('td');td.className='check';if(!total){const ch=document.createElement('input');ch.type='checkbox';ch.checked=selected.has(i);ch.setAttribute('aria-label','Выбрать '+field(line(i),'disc'));ch.onchange=()=>{if(ch.checked)selected.add(i);else selected.delete(i);tr.classList.toggle('selected',ch.checked);const all=$('thead').querySelector('input');all.checked=g.rows.every(j=>selected.has(j));all.indeterminate=selected.size>0&&!all.checked;updateSums();};td.append(ch);}tr.append(td);if(allMode()){const groupCell=document.createElement('td');groupCell.className='groupcol';groupCell.textContent=owners.get(i).name;groupCell.title=owners.get(i).name;tr.append(groupCell);}tr.dataset.line=i;inputCell(tr,i,'disc',total);semesterCell(tr,i,0);semesterCell(tr,i,1);for(const cls of ['calc-row','calc-row diff']){const c=document.createElement('td');c.className=cls;tr.append(c);}inputCell(tr,i,'flag',total);fixedCalendarSpacer(tr);for(const key of [...Array.from({length:N},(_,j)=>j),'method','teacher','feature','room'])inputCell(tr,i,key,total);frag.append(tr);}$('tbody').replaceChildren(frag);if(allMode()&&!g.rows.length){const tr=document.createElement('tr');tr.className='no-match';const td=document.createElement('td');td.className='no-results';td.colSpan=columns.length+1;td.textContent='Нет строк, соответствующих фильтрам. Сбросьте фильтры или выберите другие значения.';tr.append(td);$('tbody').append(tr);}updateSums();applyFeatureColors();if(!$('colorPanel').hidden)renderColorRules();refreshGraphDisplay();rebuildGrid();refreshDirtyCells();}
 function render(){refreshHeaders();renderGroups();const g=active();$('title').textContent=allMode()?'Все группы':'Группа '+g.name;$('activeGroup').textContent=allMode()?'Все группы':'Группа: '+g.name;if(g){$('groupName').value=g.name;$('studentCount').value=g.students;}$('subtitle').textContent='Редактирование ячеек · прокрутите таблицу вправо для просмотра всех полей';for(const id of ['groupFields','stats','toolbar','table'])$(id).hidden=false;$('groupFields').hidden=allMode();$('footerNav').hidden=false;$('filters').hidden=!allMode();$('paging').hidden=!allMode();$('table').classList.toggle('all-view',allMode());$('scope').options[0].textContent=allMode()?'Строки по фильтрам':'Текущая группа';$('sumScope').options[0].textContent=allMode()?'Все строки по фильтрам':'Все дисциплины группы';refreshFilterControls();$('empty').hidden=true;$('search').disabled=false;$('groupCount').textContent='('+state.groups.length+')';$('encoding').textContent=enc+(bom?' + BOM':'')+' · исходные переносы строк';renderTable();stats();updateButtons();persistWorkspace();}
 function editHeader(){const g=active();if(!g)return;const m=line(g.header).match(/^(\s*Группа:\s*)(.*?)(\s+Студентов:\s*)(\d+)(\s*)$/u),name=$('groupName').value.trim(),n=$('studentCount').value.trim();if(!name||!/^[^\r\n\t¦]+$/.test(name)||!/^\d{1,4}$/.test(n)){status('Проверьте название группы и число студентов.',true);$('groupName').value=g.name;$('studentCount').value=g.students;return;}if(name!==g.name||n!==g.students){transaction([[g.header,m[1]+name+m[3]+n.padStart(m[4].length,' ')+m[5]]]);refreshHeaders();renderGroups();$('title').textContent='Группа '+g.name;$('activeGroup').textContent='Группа: '+g.name;status('Данные группы изменены.');}}
 async function load(file){if(!file||loading||!storageInitialized||pendingWrites)return;commitGridTyping();if(state&&!confirm('Открыть другой план? Несохранённые изменения текущего плана будут потеряны. Сохранённый план в IndexedDB будет заменён только после нажатия «Сохранить».'))return;loading=true;try{const d=detect(new Uint8Array(await file.arrayBuffer())),p=parse(d.text);if(!p.groups.length||!p.groups.some(g=>g.rows.length))throw Error('В файле не найдены группы и строки ожидаемого формата.');state=p;graphBindings=new Map();gridAnchor=null;gridActive=null;gridTyping=null;workspaceSaved=false;workspaceChanged=true;workspaceRevision++;resetBaseline(d.text);enc=d.encoding;bom=d.bom;original=d.text;fileName=file.name;history=[];selected.clear();current=0;filters={};page=0;owners=new Map();for(const g of p.groups)for(const i of [...g.rows,...g.totals])owners.set(i,g);$('search').value='';render();status('Импортировано '+p.groups.length+' групп, '+p.groups.reduce((n,g)=>n+g.rows.length,0)+' строк дисциплин.');}catch(e){status(e.message,true);}finally{loading=false;$('file').value='';}}
@@ -124,7 +186,7 @@ function weekNumber(i,w){return Number(week(line(i),w))||0;}
 function rowSum(i,a,b){let n=0;for(let w=a;w<=b;w++)n+=weekNumber(i,w);return n;}
 function updateSums(){if(!state)return;const g=viewGroup();const range=sumRange(), scope=$('sumScope').value, ids=scope==='selected'?g.rows.filter(i=>selected.has(i)):g.rows, set=new Set(ids);$('table').classList.toggle('hide-row-sums',!$('showRowSums').checked);$('table').classList.toggle('hide-col-sums',!$('showColSums').checked);$('sumCount').textContent=ids.length;const plan=ids.reduce((n,i)=>n+Number(field(line(i),'hours')),0);$('sumPlan').textContent=plan;const total=range?ids.reduce((n,i)=>n+rowSum(i,...range),0):null;$('sumValue').textContent=total??'—';$('sumHours').textContent=total===null?'—':total*2;
 for(const tr of $('tbody').rows){const i=Number(tr.dataset.line),[a,b]=tr.querySelectorAll('.calc-row');if(!a||!b)continue;const included=set.has(i);a.textContent=included&&range?rowSum(i,...range):'—';const diff=Number(field(line(i),'hours'))-2*rowSum(i,0,N-1);b.textContent=included?(diff>0?'+'+diff:diff):'—';b.classList.toggle('mismatch',included&&diff!==0);a.title=included&&range?`${rowSum(i,...range)} пар / ${2*rowSum(i,...range)} ч`:'';b.title=included?'Разница за все 45 недель':'';}
-const tr=document.createElement('tr');tr.className='calc-total';function cell(cls,value){const td=document.createElement('td');td.className=cls;td.textContent=value;tr.append(td);return td;}cell('check','');if(allMode())cell('groupcol','');cell('disc',scope==='selected'?'Σ отмеченных строк':allMode()?'Σ по фильтрам (пары)':'Σ всех строк (пары)');for(const s of [0,1]){const vals=ids.map(i=>semesterValues(line(i))[s]);const td=cell('semester '+(s===0?'autumn':'spring'),vals.some(v=>v===null)?'—':vals.reduce((x,y)=>x+y,0));td.title=(s===0?'Осень':'Весна')+' · плановые часы'+(vals.some(v=>v===null)?' · имеются строки с неуказанным объёмом':'');}cell('calc-row',total??'—');const diff=plan-2*ids.reduce((n,i)=>n+rowSum(i,0,N-1),0);cell('calc-row diff',diff>0?'+'+diff:diff);cell('flag','');for(let w=0;w<N;w++){const inRange=range&&w>=range[0]&&w<=range[1];const td=cell('num calc-col'+(inRange?'':' out-range'),inRange?ids.reduce((n,i)=>n+weekNumber(i,w),0):'—');td.title=inRange?'Неделя '+(w+1)+': '+td.textContent+' пар / '+(Number(td.textContent)*2)+' ч':'';}for(const cls of ['method','teacher','feature','room'])cell(cls,'');$('calcFooter').replaceChildren(tr);}
+const tr=document.createElement('tr');tr.className='calc-total';function cell(cls,value){const td=document.createElement('td');td.className=cls;td.textContent=value;tr.append(td);return td;}cell('check','');if(allMode())cell('groupcol','');cell('disc',scope==='selected'?'Σ отмеченных строк':allMode()?'Σ по фильтрам (пары)':'Σ всех строк (пары)');for(const s of [0,1]){const vals=ids.map(i=>semesterValues(line(i))[s]);const td=cell('semester '+(s===0?'autumn':'spring'),vals.some(v=>v===null)?'—':vals.reduce((x,y)=>x+y,0));td.title=(s===0?'Осень':'Весна')+' · плановые часы'+(vals.some(v=>v===null)?' · имеются строки с неуказанным объёмом':'');}cell('calc-row',total??'—');const diff=plan-2*ids.reduce((n,i)=>n+rowSum(i,0,N-1),0);cell('calc-row diff',diff>0?'+'+diff:diff);cell('flag','');fixedCalendarSpacer(tr);for(let w=0;w<N;w++){const inRange=range&&w>=range[0]&&w<=range[1];const td=cell('num calc-col'+(inRange?'':' out-range'),inRange?ids.reduce((n,i)=>n+weekNumber(i,w),0):'—');td.title=inRange?'Неделя '+(w+1)+': '+td.textContent+' пар / '+(Number(td.textContent)*2)+' ч':'';}for(const cls of ['method','teacher','feature','room'])cell(cls,'');$('calcFooter').replaceChildren(tr);}
 function setSumOpen(open){if(open){setStorageOpen(false);setClearOpen(false);setColorOpen(false);}$('sumPanel').hidden=!open;$('sumToggle').setAttribute('aria-expanded',String(open));if(open){updateSums();$('showRowSums').focus();}}
 $('sumToggle').onclick=()=>setSumOpen($('sumPanel').hidden);$('closeSum').onclick=()=>{setSumOpen(false);$('sumToggle').focus();};for(const id of ['showRowSums','showColSums','sumScope','sumFrom','sumTo'])$(id).addEventListener('change',()=>{updateSums();if(!sumRange())status('Укажите диапазон недель от 1 до 45.',true);else status('Расчёт обновлён. Исходный TXT не изменён.');});$('sumReset').onclick=()=>{$('sumFrom').value=1;$('sumTo').value=45;$('sumScope').value='all';updateSums();};document.addEventListener('pointerdown',e=>{if(!$('sumPanel').hidden&&!$('sumPanel').contains(e.target)&&!$('sumToggle').contains(e.target))setSumOpen(false);});document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('sumPanel').hidden){setSumOpen(false);$('sumToggle').focus();}});
 
@@ -289,7 +351,7 @@ function openGraphDialog(preferredHeader,preferredRecord){
     const ts=Array.from({length:N},(_,w)=>graphAvailability(r,b,w,'theory'));
     const ps=Array.from({length:N},(_,w)=>graphAvailability(r,b,w,'practice'));
     preview.textContent='Из 45 столбцов: обычные дисциплины — '+ts.filter(a=>a.allowed).length+'; практики — '+ps.filter(a=>a.allowed).length+'. Столбец 1 = неделя '+b.start+' EduGraph.';
-    detail.replaceChildren();detail.className='graph-preview-weeks';ts.forEach((a,i)=>{const item=document.createElement('span'),d=graphWeekDisplay(r,a.parts);item.className='week-number';item.textContent=String(i+1);item.style.background=d.background;item.style.borderColor=d.colors[0];item.style.color='#17283a';item.title='Неделя '+(i+1)+' · '+d.title;item.setAttribute('aria-label',item.title);detail.append(item);});
+    detail.replaceChildren();detail.className='graph-preview-weeks fixed-graph-preview';const table=document.createElement('table'),head=document.createElement('thead'),row=document.createElement('tr');table.className='fixed-graph-table';ts.forEach((a,i)=>{const th=document.createElement('th'),item=document.createElement('span'),d=graphWeekDisplay(r,a.parts);th.className='fixed-graph-week';item.className='week-number';item.textContent=String(i+1);item.style.background=d.background;item.style.borderColor=d.colors[0];item.style.color='#17283a';item.title='Неделя '+(i+1)+' · '+d.title;item.setAttribute('aria-label',item.title);th.append(item);row.append(th);});fixedCalendarHeader(head,row,Array.from({length:N},(_,w)=>w),'th.fixed-graph-week');table.append(head);detail.append(table);
   }
   function setRecord(saved){
     const r=graphRecord(records.value);course.replaceChildren();
@@ -485,7 +547,7 @@ function openWorkloadPreview(i,key){
     }
     const head=document.createElement('thead'),hr=document.createElement('tr');
     for(const [cls,t] of [['lp-group','Группа'],['lp-disc','Дисциплина'],['lp-meta','Особ-ти'],['lp-meta',key==='teacher'?'Аудитория':'Преподаватель'],['lp-meta','Как?'],['lp-number','План, ч (год)'],['lp-number','Σ пар'],['lp-number','Σ ч']])cell(hr,'th',cls,t);
-    for(const w of shown)cell(hr,'th','lp-week'+(w===AUTUMN?' lp-boundary':''),w+1,'Неделя '+(w+1));head.append(hr);
+    for(const w of shown)cell(hr,'th','lp-week'+(w===AUTUMN?' lp-boundary':''),w+1,'Неделя '+(w+1));fixedCalendarHeader(head,hr,shown,'th.lp-week');
     const body=document.createElement('tbody');
     for(const r of data.rows){
       const tr=document.createElement('tr');
@@ -496,13 +558,13 @@ function openWorkloadPreview(i,key){
       cell(tr,'td','lp-group',r.group);cell(tr,'td','lp-disc',r.disc,r.disc);
       cell(tr,'td','lp-meta',r.feature||'—');cell(tr,'td','lp-meta',(key==='teacher'?r.room:r.teacher)||'—');
       cell(tr,'td','lp-meta',r.method||'—');cell(tr,'td','lp-number',r.hours);
-      const n=sum(r.counts);cell(tr,'td','lp-number',n);cell(tr,'td','lp-number',2*n);
+      const n=sum(r.counts);cell(tr,'td','lp-number',n);cell(tr,'td','lp-number',2*n);fixedCalendarSpacer(tr);
       for(const w of shown)cell(tr,'td','lp-week'+(w===AUTUMN?' lp-boundary':'')+(r.counts[w]?' lp-filled':''),r.counts[w]||'–');
       body.append(tr);
     }
     const foot=document.createElement('tfoot'),fr=document.createElement('tr');
     for(const [cls,t] of [['lp-group','Σ'],['lp-disc','Итого по строкам'],['lp-meta',''],['lp-meta',''],['lp-meta',''],['lp-number',data.planned],['lp-number',sum(data.weeks)],['lp-number',2*sum(data.weeks)]])cell(fr,'td',cls,t);
-    for(const w of shown)cell(fr,'td','lp-week'+(w===AUTUMN?' lp-boundary':''),data.weeks[w]);foot.append(fr);
+    fixedCalendarSpacer(fr);for(const w of shown)cell(fr,'td','lp-week'+(w===AUTUMN?' lp-boundary':''),data.weeks[w]);foot.append(fr);
     table.replaceChildren(head,body,foot);wrapPreview.scrollLeft=0;wrapPreview.scrollTop=0;
   }
   selector.addEventListener('change',draw);wrapPreview.append(table);box.append(info,tools,wrapPreview,note);draw();

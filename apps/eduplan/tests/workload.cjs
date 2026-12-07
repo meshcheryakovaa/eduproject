@@ -9,6 +9,13 @@ function mockRow(teacher,room,values,hours=20){
   for(const [w,v] of values)l=setWeek(l,w,String(v));
   return {text:l};
 }
+assert.equal(FIXED_WEEK_LABELS.length,45);
+assert.equal(FIXED_WEEK_LABELS[0].date,'1–7');
+assert.equal(FIXED_WEEK_LABELS[17].date,'29–4');
+assert.equal(FIXED_WEEK_LABELS[18].month,'Январь');
+assert.equal(FIXED_WEEK_LABELS[44].date,'6–12');
+assert.deepEqual(fixedMonthSpans(Array.from({length:18},(_,i)=>i)).map(x=>x.span),[5,4,4,5]);
+assert.deepEqual(fixedMonthSpans(Array.from({length:27},(_,i)=>i+18)).map(x=>x.span),[4,4,5,4,4,5,1]);
 const p={groups:[{header:0,name:'A',rows:[1,2],totals:[3]},{header:4,name:'B',rows:[5,6],totals:[]}],lines:[
   {text:''},mockRow('Иванов И.И.','43',[ [0,2],[18,1] ]),
   mockRow('Петров П.П.','43',[ [0,3] ]),

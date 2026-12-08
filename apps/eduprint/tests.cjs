@@ -20,6 +20,17 @@ assert.equal(cleanPrefs({paper:'invalid',groupsPer:99}).paper,'A4');
 assert.equal(cleanPrefs({groupsPer:99}).groupsPer,12);
 assert.equal(defaults.layout,'compact');assert.equal(defaults.orientation,'portrait');assert.equal(defaults.groupsPer,9);assert.equal(defaults.daysPer,6);assert.equal(defaults.font,3.1);assert.equal(cleanPrefs({font:1}).font,3);assert.equal(cleanPrefs({paper:'A3'}).layout,'standard');assert.equal(cleanPrefs({layout:'compact',font:3.1}).font,3.1);
 assert.throws(()=>normalize({timetable:[]}));
+assert.equal(cleanPrefs({groupOrder:'optimized'}).groupOrder,'optimized');
+const makeGroup=(name,slot)=>({name,days:[{day:1,lessons:Array.from({length:3},(_,i)=>({slot:slot+i,subject:'Очень длинная дисциплина '.repeat(24),subgroup:0,teachers:[],rooms:[]}))}]});
+const optWeeks=[{groups:[makeGroup('a',1),makeGroup('b',4),makeGroup('c',1),makeGroup('d',4)]}];
+const optNames=['a','b','c','d'],original=JSON.stringify(optWeeks);
+const opt=optimizeGroupOrder(optNames,optWeeks,{...defaults,groupsPer:2,hideEmpty:true});
+assert.deepEqual(opt.order,['a','c','b','d']);
+assert.equal(new Set(opt.order).size,optNames.length);
+assert.equal(opt.after<opt.before,true);
+assert.equal(JSON.stringify(optWeeks),original);
+assert.deepEqual(optimizeGroupOrder(optNames,optWeeks,{...defaults,groupsPer:4}).order,optNames);
+assert.deepEqual(optimizeGroupOrder(optNames,[],{...defaults,groupsPer:2}).order,optNames);
 const expectedText={group:'этэ126',subject:'ОП.03 Электротехника и электроника',teacher:'Михайличенко С.В.'};
 const json=JSON.stringify(expectedText);
 const cases=[

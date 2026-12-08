@@ -15,7 +15,10 @@
 .compact .schedule th{border:0;background:#fff!important;padding:.7mm .2mm 1mm;font-size:1.3em;text-decoration:underline}
 .compact .schedule td{border:.11mm solid #111;padding:.22mm .38mm}
 .compact .schedule td.day{padding:0;text-align:center;vertical-align:middle;border-right:.11mm solid #111}
-.compact .dayName{writing-mode:vertical-rl;text-orientation:upright;display:inline-block;font-size:1.05em;line-height:1;letter-spacing:0;font-weight:normal}
+.dayName{writing-mode:vertical-rl;text-orientation:upright;display:inline-block;line-height:1;letter-spacing:0;vertical-align:middle}
+.compact .dayName{font-size:1.05em;font-weight:normal}
+.sheet:not(.compact) .schedule td.day{padding:.5mm;vertical-align:middle;text-align:center}
+.sheet:not(.compact) .day .time{writing-mode:vertical-rl;text-orientation:mixed;display:inline-block;vertical-align:middle;margin-left:.5mm;white-space:nowrap;font-weight:normal}
 .compact .schedule td.pair{padding:0;font-size:1em}
 .compact .schedule .dayStart td{border-top:.3mm solid #111}
 .compact .schedule .dayEnd td{border-bottom:.3mm solid #111}
@@ -57,7 +60,7 @@
 const $=id=>document.getElementById(id);
 const defaultApproval='Утверждаю\nДиректор ГАПОУ ТО ТКТТС\n_________________ В.Н. Тамочкин\n___  ____________  ______ год';
 const compactPreset={layout:'compact',paper:'A4',orientation:'portrait',groupsPer:9,daysPer:6,font:3.1,margin:9,showTimes:false,hideEmpty:false,pageNumbers:false,showSignatures:true};
-const standardPreset={layout:'standard',paper:'A3',orientation:'landscape',groupsPer:6,daysPer:2,font:9,margin:10,showTimes:true,hideEmpty:false,pageNumbers:true,showSignatures:false};
+const standardPreset={layout:'standard',paper:'A3',orientation:'landscape',groupsPer:6,daysPer:2,font:9,margin:10,showTimes:false,hideEmpty:false,pageNumbers:true,showSignatures:false};
 const defaults={...compactPreset,zoom:85,groupOrder:'source',showTeachers:true,showRooms:true,showApproval:true,approval:defaultApproval,periodOverride:'',dispatcher:'Диспетчер     ___________________',academic:'Зав. учебной частью     ___________________'};
 const dictNames={groups:'Группы',teachers:'Преподаватели',rooms:'Аудитории'};
 const dayNames=['','Понедельник','Вторник','Среда','Четверг','Пятница','Суббота','Воскресенье'];
@@ -87,6 +90,9 @@ function cleanPrefs(v={}){
  if(['landscape','portrait'].includes(v.orientation))out.orientation=v.orientation;else out.orientation=defaults.orientation;
  out.layout=['compact','standard'].includes(v.layout)?v.layout:(Object.hasOwn(v,'paper')?'standard':defaults.layout);out.groupOrder=['source','name','course'].includes(v.groupOrder)?v.groupOrder:defaults.groupOrder;
  out.zoom=[50,70,85,100].includes(Number(v.zoom))?Number(v.zoom):defaults.zoom;
+ // Migrate old standard profiles once; users may explicitly enable times afterwards.
+ if(out.layout==='standard'&&v.standardTimesRevision!==1)out.showTimes=false;
+ out.standardTimesRevision=1;
  return out;
 }
 function cleanAliases(v){return Object.fromEntries(Object.keys(dictNames).map(k=>[k,Object.fromEntries(Object.entries(v?.[k]??{}).filter(([a,b])=>a&&typeof b==='string'&&b.trim()&&b!==a))]))}
@@ -145,9 +151,9 @@ function makeSheet(w,gs,rows){
  const {w:width,h:height}=sizes(),wrap=el('div','sheetWrap'),sheet=el('article',prefs.layout==='compact'?'sheet compact':'sheet'),body=el('div','sheetBody'),head=el('div','sheetHead');
  sheet.style.cssText='width:'+width+'mm;height:'+height+'mm;padding:'+prefs.margin+'mm;font-size:'+prefs.font+'pt';
  const period=prefs.periodOverride.trim()||'Расписание с '+(labelDate(w.start)||'__')+' по '+(labelDate(w.end)||'___');const periodNode=el('div','period',period);if(prefs.layout==='compact')periodNode.append(el('span','weekLabel','Неделя №'+w.number));head.append(periodNode);if(prefs.showApproval)head.append(el('div','approval',prefs.approval));body.append(head);
- const table=el('table','schedule'),cg=el('colgroup');const compact=prefs.layout==='compact',dayWidth=compact?1:10,pairWidth=compact?(prefs.showTimes?4:1):7;for(const width of [dayWidth+'%',pairWidth+'%',...gs.map(()=>(100-dayWidth-pairWidth)/gs.length+'%')]){const col=el('col');col.style.width=width;cg.append(col)}table.append(cg);
+ const table=el('table','schedule'),cg=el('colgroup');const compact=prefs.layout==='compact',dayWidth=compact?1:4,pairWidth=compact?(prefs.showTimes?4:1):(prefs.showTimes?7:3);for(const width of [dayWidth+'%',pairWidth+'%',...gs.map(()=>(100-dayWidth-pairWidth)/gs.length+'%')]){const col=el('col');col.style.width=width;cg.append(col)}table.append(cg);
  const thead=el('thead'),tr=el('tr');tr.append(el('th','',compact?'':'День'),el('th','',compact?'':'Пара'));for(const g of gs)tr.append(el('th','',display('groups',g)));thead.append(tr);table.append(thead);const tbody=el('tbody');
- rows.forEach((r,i)=>{const tr=el('tr');if(compact){if(!i||rows[i-1].day!==r.day)tr.classList.add('dayStart');if(!rows[i+1]||rows[i+1].day!==r.day)tr.classList.add('dayEnd')}if(!i||rows[i-1].day!==r.day){let n=1;while(rows[i+n]?.day===r.day)n++;const td=el('td','day');td.rowSpan=n;if(compact){td.append(el('span','dayName',dayNames[r.day].toLocaleLowerCase('ru')))}else{td.textContent=dayNames[r.day];const date=dateFor(w,r);if(date)td.append(el('div','time',date))}tr.append(td)}
+ rows.forEach((r,i)=>{const tr=el('tr');if(compact){if(!i||rows[i-1].day!==r.day)tr.classList.add('dayStart');if(!rows[i+1]||rows[i+1].day!==r.day)tr.classList.add('dayEnd')}if(!i||rows[i-1].day!==r.day){let n=1;while(rows[i+n]?.day===r.day)n++;const td=el('td','day');td.rowSpan=n;td.append(el('span','dayName',dayNames[r.day].toLocaleLowerCase('ru')));if(!compact){const date=dateFor(w,r);if(date)td.append(el('div','time',date))}tr.append(td)}
  const pair=el('td','pair',String(r.slot));if(prefs.showTimes&&r.time)pair.append(el('div','time',r.time));tr.append(pair);
  for(const ls of r.cells){const td=el('td');for(const l of ls){const cell=el('div','lesson');let subj=l.subject||'—';if(l.subgroup>0&&!/подгрупп/i.test(subj))subj+=' ('+l.subgroup+' подгр.)';const detail=[];if(prefs.showTeachers&&l.teachers.length)detail.push(l.teachers.map(x=>display('teachers',x)).join(', '));if(prefs.showRooms&&l.rooms.length){const room=l.rooms.map(x=>display('rooms',x)).join(', ');detail.push(compact?'(каб. '+room+')':room)}if(compact)cell.textContent=[subj,...detail].join(' ');else{cell.append(el('div','subject',subj));if(detail.length)cell.append(el('div','detail',detail.join(' · ')))}if(prefs.showTimes&&r.multiple&&(l.start||l.end))cell.append(el('div','time',[l.start,l.end].filter(Boolean).join('–')));td.append(cell)}tr.append(td)}tbody.append(tr)});
  table.append(tbody);body.append(table);const footer=el('div','sheetFoot');if(prefs.showSignatures){const sig=el('div','signatures');sig.append(el('span','',prefs.dispatcher),el('span','',prefs.academic));footer.append(sig)}else if(!compact)footer.append(el('span','','Неделя '+w.number));if(prefs.pageNumbers)footer.append(el('span','pageNo','Лист 000 / 000'));body.append(footer);sheet.append(body);wrap.append(sheet);return {wrap,sheet,body}

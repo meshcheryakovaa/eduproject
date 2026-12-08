@@ -188,6 +188,21 @@ function periodBounds(period){return period==='autumn'?[0,AUTUMN-1]:period==='sp
 function periodWeeks(period){const [a,b]=periodBounds(period);return Array.from({length:b-a+1},(_,i)=>a+i);}
 function periodSemesters(period){return period==='autumn'?[0]:period==='spring'?[1]:[0,1];}
 function periodPlanHours(l,period){return period==='year'?Number(field(l,'hours')):semesterValues(l)[period==='spring'?1:0];}
+function sumPlanHours(lines,period){
+  let total=0;
+  for(const l of lines){
+    const value=periodPlanHours(l,period);
+    if(value===null||!Number.isFinite(value))return null;
+    total+=value;
+  }
+  return total;
+}
+function periodHourTotals(lines,period){
+  const [a,b]=periodBounds(period),planned=sumPlanHours(lines,period);
+  let pairs=0;for(const l of lines)for(let w=a;w<=b;w++)pairs+=Number(week(l,w))||0;
+  const allocated=pairs*2;
+  return {planned,pairs,allocated,remaining:planned===null?null:planned-allocated};
+}
 function periodOverlap(a,b,period){const [lo,hi]=periodBounds(period),start=Math.max(a,lo),end=Math.min(b,hi);return start<=end?[start,end]:null;}
 
 /* Sidebar views share the same rows; never duplicate or modify plan data. */
@@ -443,7 +458,13 @@ function stats(){
   if(!state)return;
   const g=active(),rows=allMode()?viewRows():g.rows;
   $('nRows').textContent=rows.length;
-  $('nHours').textContent=allMode()?rows.reduce((n,i)=>n+Number(field(line(i),'hours')),0):g.totals.length?field(line(g.totals[0]),'hours'):isStructuredPlan(state)?rows.reduce((n,i)=>n+Number(field(line(i),'hours')),0):'—';
+  const structured=isStructuredPlan(state);
+  // JSON source totals are teacher-hour totals, not student-hour totals.
+  // Legacy TXT retains its original annual group total; other views sum the discipline rows.
+  const hours=!structured&&!allMode()&&viewPeriod==='year'?(g.totals.length?Number(field(line(g.totals[0]),'hours')):null):sumPlanHours(rows.map(line),viewPeriod);
+  $('nHours').textContent=hours??'—';
+  $('nHoursLabel').textContent=(structured?'Преп. часы':'Плановые часы')+' · '+({year:'год',autumn:'осень',spring:'весна'}[viewPeriod]);
+  $('nHours').title=structured?'Сумма '+({year:'hours',autumn:'autumn_hours',spring:'spring_hours'}[viewPeriod])+' по всем строкам представления, включая другие страницы. Подгруппы считаются отдельно.':'Плановые часы за выбранный период';
   $('nFilled').textContent=rows.reduce((n,i)=>n+visibleWeeks().filter(w=>/^\d+$/.test(week(line(i),w))).length,0);
   refreshIssueBanner();
 }
@@ -512,9 +533,9 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('clearPanel').hi
 function sumRange(){const a=Number($('sumFrom').value),b=Number($('sumTo').value);return Number.isInteger(a)&&Number.isInteger(b)&&a>=1&&b<=N&&a<=b?periodOverlap(a-1,b-1,viewPeriod):null;}
 function weekNumber(i,w){return Number(week(line(i),w))||0;}
 function rowSum(i,a,b){let n=0;for(let w=a;w<=b;w++)n+=weekNumber(i,w);return n;}
-function updateSums(){if(!state)return;const g=viewGroup();const range=sumRange(), scope=$('sumScope').value, ids=scope==='selected'?g.rows.filter(i=>selected.has(i)):g.rows, set=new Set(ids);$('table').classList.toggle('hide-row-sums',!$('showRowSums').checked);$('table').classList.toggle('hide-col-sums',!$('showColSums').checked);$('sumCount').textContent=ids.length;const [periodStart,periodEnd]=periodBounds(viewPeriod),planValues=ids.map(i=>periodPlanHours(line(i),viewPeriod)),plan=planValues.some(v=>v===null)?null:planValues.reduce((a,b)=>a+b,0);$('sumPlan').textContent=plan??'—';const total=range?ids.reduce((n,i)=>n+rowSum(i,...range),0):null;$('sumValue').textContent=total??'—';$('sumHours').textContent=total===null?'—':total*2;
+function updateSums(){if(!state)return;const g=viewGroup();const range=sumRange(), scope=$('sumScope').value, ids=scope==='selected'?g.rows.filter(i=>selected.has(i)):g.rows, set=new Set(ids);$('table').classList.toggle('hide-row-sums',!$('showRowSums').checked);$('table').classList.toggle('hide-col-sums',!$('showColSums').checked);$('sumCount').textContent=ids.length;const [periodStart,periodEnd]=periodBounds(viewPeriod),plan=sumPlanHours(ids.map(line),viewPeriod);$('sumPlan').textContent=plan??'—';const total=range?ids.reduce((n,i)=>n+rowSum(i,...range),0):null;$('sumValue').textContent=total??'—';$('sumHours').textContent=total===null?'—':total*2;
 for(const tr of $('tbody').rows){const i=Number(tr.dataset.line),[a,b]=tr.querySelectorAll('.calc-row');if(!a||!b)continue;const included=set.has(i);a.textContent=included&&range?rowSum(i,...range):'—';const planned=periodPlanHours(line(i),viewPeriod),diff=planned===null?null:planned-2*rowSum(i,periodStart,periodEnd);b.textContent=included&&diff!==null?(diff>0?'+'+diff:diff):'—';b.classList.toggle('mismatch',included&&diff!==null&&diff!==0);a.title=included&&range?`${rowSum(i,...range)} пар / ${2*rowSum(i,...range)} ч`:'';b.title=included?'Разница за недели '+(periodStart+1)+'–'+(periodEnd+1)+(diff===null?' · плановый объём не задан':''):'';}
-const tr=document.createElement('tr');tr.className='calc-total';function cell(cls,value){const td=document.createElement('td');td.className=cls;td.textContent=value;tr.append(td);return td;}cell('check','');if(allMode())cell('groupcol','');cell('disc',scope==='selected'?'Σ отмеченных строк':allMode()?'Σ по фильтрам (пары)':'Σ всех строк (пары)');for(const s of visibleSemesters()){const vals=ids.map(i=>semesterValues(line(i))[s]);const td=cell('semester '+(s===0?'autumn':'spring'),vals.some(v=>v===null)?'—':vals.reduce((x,y)=>x+y,0));td.title=(s===0?'Осень':'Весна')+' · плановые часы'+(vals.some(v=>v===null)?' · имеются строки с неуказанным объёмом':'');}cell('calc-row',total??'—');const diff=plan===null?null:plan-2*ids.reduce((n,i)=>n+rowSum(i,periodStart,periodEnd),0);cell('calc-row diff',diff===null?'—':diff>0?'+'+diff:diff);cell('flag','');fixedCalendarSpacer(tr);for(const w of visibleWeeks()){const inRange=range&&w>=range[0]&&w<=range[1];const td=cell('num calc-col'+(inRange?'':' out-range'),inRange?ids.reduce((n,i)=>n+weekNumber(i,w),0):'—');td.title=inRange?'Неделя '+(w+1)+': '+td.textContent+' пар / '+(Number(td.textContent)*2)+' ч':'';}for(const cls of ['method','teacher','feature','room'])cell(cls,'');$('calcFooter').replaceChildren(tr);}
+const tr=document.createElement('tr');tr.className='calc-total';function cell(cls,value){const td=document.createElement('td');td.className=cls;td.textContent=value;tr.append(td);return td;}cell('check','');if(allMode())cell('groupcol','');cell('disc',scope==='selected'?'Σ отмеченных строк':allMode()?'Σ по фильтрам (пары)':'Σ всех строк (пары)');for(const s of visibleSemesters()){const planned=sumPlanHours(ids.map(line),s===0?'autumn':'spring');const td=cell('semester '+(s===0?'autumn':'spring'),planned??'—');td.title=(s===0?'Осень':'Весна')+' · сумма плановых академических часов'+(planned===null?' · имеются строки с неуказанным объёмом':'');}cell('calc-row',total??'—');const diff=periodHourTotals(ids.map(line),viewPeriod).remaining;cell('calc-row diff',diff===null?'—':diff>0?'+'+diff:diff);cell('flag','');fixedCalendarSpacer(tr);for(const w of visibleWeeks()){const inRange=range&&w>=range[0]&&w<=range[1];const td=cell('num calc-col'+(inRange?'':' out-range'),inRange?ids.reduce((n,i)=>n+weekNumber(i,w),0):'—');td.title=inRange?'Неделя '+(w+1)+': '+td.textContent+' пар / '+(Number(td.textContent)*2)+' ч':'';}for(const cls of ['method','teacher','feature','room'])cell(cls,'');$('calcFooter').replaceChildren(tr);}
 function setSumOpen(open){if(open){setStorageOpen(false);setClearOpen(false);setColorOpen(false);}$('sumPanel').hidden=!open;$('sumToggle').setAttribute('aria-expanded',String(open));if(open){updateSums();$('showRowSums').focus();}}
 $('sumToggle').onclick=()=>setSumOpen($('sumPanel').hidden);$('closeSum').onclick=()=>{setSumOpen(false);$('sumToggle').focus();};for(const id of ['showRowSums','showColSums','sumScope','sumFrom','sumTo'])$(id).addEventListener('change',()=>{updateSums();if(!sumRange())status('Укажите корректный диапазон, пересекающийся с видимым периодом.',true);else status('Расчёт обновлён. Исходный TXT не изменён.');});$('sumReset').onclick=()=>{const [a,b]=periodBounds(viewPeriod);$('sumFrom').value=a+1;$('sumTo').value=b+1;$('sumScope').value='all';updateSums();};document.addEventListener('pointerdown',e=>{if(!$('sumPanel').hidden&&!$('sumPanel').contains(e.target)&&!$('sumToggle').contains(e.target))setSumOpen(false);});document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('sumPanel').hidden){setSumOpen(false);$('sumToggle').focus();}});
 
@@ -983,12 +1004,13 @@ function openWorkloadPreview(i,key){
     const x=wrapPreview.scrollLeft,y=wrapPreview.scrollTop;
     const data=workloadPreviewData(state,key,value),period=selector.value==='all'?'year':selector.value,shown=periodWeeks(period),semesters=periodSemesters(period);
     const [a,b]=periodBounds(period),sum=values=>values.slice(a,b+1).reduce((n,v)=>n+v,0);
+    const sourceLines=data.rows.map(r=>line(r.i)),periodTotals=periodHourTotals(sourceLines,period),autumnPlan=sumPlanHours(sourceLines,'autumn'),springPlan=sumPlanHours(sourceLines,'spring');
     info.replaceChildren();
-    for(const [caption,v] of [['Групп',data.groupCount],['Строк',data.rows.length],['План, ч (год)',data.planned],['Распределено, пар',data.pairs],['Распределено, ч',2*data.pairs],['Осень, пар',data.autumn],['Весна, пар',data.spring]]){
+    for(const [caption,v] of [['Групп',data.groupCount],['Строк',data.rows.length],['План, ч · '+({year:'год',autumn:'осень',spring:'весна'}[period]),periodTotals.planned??'—'],['Распределено, пар',periodTotals.pairs],['Распределено, ч',periodTotals.allocated],['Осень, план, ч',autumnPlan??'—'],['Весна, план, ч',springPlan??'—']]){
       const metric=document.createElement('div'),lab=document.createElement('span'),number=document.createElement('strong');
       lab.textContent=caption;number.textContent=String(v);metric.append(lab,number);info.append(metric);
     }
-    rangeTotal.textContent='За период: '+sum(data.weeks)+' пар / '+2*sum(data.weeks)+' ч';
+    rangeTotal.textContent='За период: план '+(periodTotals.planned??'—')+' ч · распределено '+periodTotals.allocated+' ч · остаток '+(periodTotals.remaining??'—')+' ч';
     function cell(tr,tag,cls,v,title){
       const el=document.createElement(tag);el.className=cls;el.textContent=String(v??'');if(title)el.title=title;
       if(tag==='th')el.scope='col';tr.append(el);return el;
@@ -1006,7 +1028,7 @@ function openWorkloadPreview(i,key){
       return td;
     }
     const head=document.createElement('thead'),hr=document.createElement('tr');
-    const columns=[['lp-group','Группа'],['lp-disc','Дисциплина'],...semesters.map(s=>['lp-number',s===0?'Осень, ч':'Весна, ч']),['lp-number','План, ч (год)'],['lp-number','Σ пар'],['lp-number','Σ ч'],['lp-number','Пр.']];
+    const columns=[['lp-group','Группа'],['lp-disc','Дисциплина'],...semesters.map(s=>['lp-number',s===0?'Осень, ч':'Весна, ч']),['lp-number','План, ч ('+({year:'год',autumn:'осень',spring:'весна'}[period])+')'],['lp-number','Σ пар'],['lp-number','Σ ч'],['lp-number','Пр.']];
     for(const [cls,t] of columns)cell(hr,'th',cls,t);
     for(const w of shown)cell(hr,'th','lp-week'+(w===AUTUMN?' lp-boundary':''),w+1,'Неделя '+(w+1));
     for(const [cls,t] of [['lp-meta','Как?'],['lp-meta','Преподаватель'],['lp-meta','Особ-ти'],['lp-meta','Аудитория']])cell(hr,'th',cls,t);
@@ -1018,7 +1040,7 @@ function openWorkloadPreview(i,key){
       if(featureSettings.enabled&&rule?.enabled){const color=theme==='dark'?darkFeatureColor(rule.color):rule.color;tr.style.setProperty('--lp-row',color);tr.style.setProperty('--lp-ink',featureInk(color));}
       cell(tr,'td','lp-group',r.group);edit(tr,r,'disc','lp-disc');
       for(const s of semesters)edit(tr,r,'semester'+s,'lp-number');
-      cell(tr,'td','lp-number lp-calc',r.hours);
+      cell(tr,'td','lp-number lp-calc',periodPlanHours(line(r.i),period)??'—');
       const n=sum(r.counts);cell(tr,'td','lp-number lp-calc',n);cell(tr,'td','lp-number lp-calc',2*n);
       edit(tr,r,'flag','lp-number');fixedCalendarSpacer(tr);
       for(const w of shown)edit(tr,r,String(w),'lp-week'+(w===AUTUMN?' lp-boundary':''));
@@ -1031,8 +1053,8 @@ function openWorkloadPreview(i,key){
     }
     const foot=document.createElement('tfoot'),fr=document.createElement('tr');
     cell(fr,'td','lp-group','Σ');cell(fr,'td','lp-disc','Итого по строкам');
-    for(const s of semesters){const v=data.rows.map(r=>semesterValues(line(r.i))[s]);cell(fr,'td','lp-number',v.some(n=>n===null)?'—':v.reduce((n,k)=>n+k,0));}
-    cell(fr,'td','lp-number',data.planned);cell(fr,'td','lp-number',sum(data.weeks));cell(fr,'td','lp-number',2*sum(data.weeks));cell(fr,'td','lp-number','');
+    for(const s of semesters)cell(fr,'td','lp-number',sumPlanHours(sourceLines,s===0?'autumn':'spring')??'—');
+    cell(fr,'td','lp-number',periodTotals.planned??'—');cell(fr,'td','lp-number',sum(data.weeks));cell(fr,'td','lp-number',2*sum(data.weeks));cell(fr,'td','lp-number','');
     fixedCalendarSpacer(fr);for(const w of shown)cell(fr,'td','lp-week'+(w===AUTUMN?' lp-boundary':''),data.weeks[w]);
     for(let n=0;n<4;n++)cell(fr,'td','lp-meta','');foot.append(fr);
     table.replaceChildren(head,body,foot);rebuild();wrapPreview.scrollLeft=x;wrapPreview.scrollTop=y;

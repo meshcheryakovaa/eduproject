@@ -40,7 +40,7 @@
 <button id="printBtn" title="Печать / PDF" aria-label="Печать"><svg viewBox="0 0 24 24"><path d="M7 8V3h10v5M7 17H4V9h16v8h-3M7 14h10v7H7zM17 11h1"/></svg></button><hr>
 <button id="theme" class="bottom" title="Переключить тему" aria-label="Переключить тему"><svg viewBox="0 0 24 24"><path d="M20 15a9 9 0 0 1-11-11 9 9 0 1 0 11 11z"/></svg></button>
 <a href="../../" title="Каталог EduProject" aria-label="Каталог EduProject"><svg viewBox="0 0 24 24"><path d="m3 10 9-7 9 7v11h-7v-7h-4v7H3z"/></svg></a></nav>
-<aside><h2>EduPrint</h2><p class="muted" id="sourceInfo">Расписание не загружено</p><input id="file" type="file" accept=".json,application/json" hidden>
+<aside><h2>EduPrint</h2><p class="muted" id="sourceInfo">Расписание не загружено</p><input id="file" type="file" accept=".json,application/json" hidden><label class="field"><span>Кодировка импорта</span><select id="importEncoding"><option value="auto">Автоматически</option><option value="utf-8">UTF-8</option><option value="windows-1251">Windows-1251</option><option value="utf-16le">UTF-16 LE</option><option value="utf-16be">UTF-16 BE</option><option value="ibm866">CP866 (DOS)</option><option value="koi8-r">KOI8-R</option></select></label>
 <section id="previewControls"><h3>Период расписания</h3><div class="two"><label class="field"><span>С недели</span><select id="fromWeek"></select></label><label class="field"><span>По неделю</span><select id="toWeek"></select></label></div>
 <h3>Группы</h3><input class="wide" id="groupSearch" type="search" placeholder="Поиск группы"><div class="actions" style="margin-top:7px"><button id="allGroups">Все</button><button id="noGroups">Снять все</button><button id="filteredGroups">По поиску</button></div><div class="groupList" id="groupList"></div><p class="muted" id="groupCount"></p>
 <h3>Параметры листа</h3><label class="field"><span>Макет</span><select id="layout"><option value="compact">Диспетчер — вся неделя</option><option value="standard">Обычный</option></select></label><div class="actions"><button id="compactPreset" class="wide">Применить макет из PDF</button></div><div class="two"><label class="field"><span>Формат</span><select id="paper"><option>A3</option><option>A4</option></select></label><label class="field"><span>Ориентация</span><select id="orientation"><option value="landscape">Альбомная</option><option value="portrait">Книжная</option></select></label></div>
@@ -96,7 +96,48 @@ function cleanPrefs(v={}){
  return out;
 }
 function cleanAliases(v){return Object.fromEntries(Object.keys(dictNames).map(k=>[k,Object.fromEntries(Object.entries(v?.[k]??{}).filter(([a,b])=>a&&typeof b==='string'&&b.trim()&&b!==a))]))}
-let weeks=[],sourceName='',info=collect([]),prefs={...defaults},aliases=cleanAliases(),selection=new Set(),from=0,to=0,mode='preview',dictKind='groups',db=null,ready=false,saveTimer,renderTimer,overflow=0,dragDepth=0;
+// File.text() always assumes UTF-8. Decode the original bytes instead.
+const encodingNames={'utf-8':'UTF-8','utf-16le':'UTF-16 LE','utf-16be':'UTF-16 BE','windows-1251':'Windows-1251','ibm866':'CP866','koi8-r':'KOI8-R'};
+function decodeJsonBytes(input, requested='auto'){
+ const bytes=input instanceof Uint8Array?input:new Uint8Array(input);
+ function attempt(encoding){
+  const decoded=new TextDecoder(encoding,{fatal:true}).decode(bytes).replace(/^\uFEFF/,'');
+  if(decoded.includes('\uFFFD'))throw Error('Обнаружены символы замены');
+  return {raw:JSON.parse(decoded),encoding};
+ }
+ if(requested!=='auto'){
+  if(!Object.hasOwn(encodingNames,requested))throw Error('Неизвестная кодировка');
+  try{return attempt(requested)}catch(e){throw Error('Не удалось прочитать JSON в '+encodingNames[requested]+': '+e.message)}
+ }
+ const bom=bytes[0]===0xEF&&bytes[1]===0xBB&&bytes[2]===0xBF?'utf-8':bytes[0]===0xFF&&bytes[1]===0xFE?'utf-16le':bytes[0]===0xFE&&bytes[1]===0xFF?'utf-16be':null;
+ if(bom)return decodeJsonBytes(bytes,bom);
+ let even=0,odd=0;
+ for(let i=0;i<Math.min(bytes.length,128);i++)if(bytes[i]===0){if(i%2)odd++;else even++}
+ if(odd>=4&&odd>even*4)return decodeJsonBytes(bytes,'utf-16le');
+ if(even>=4&&even>odd*4)return decodeJsonBytes(bytes,'utf-16be');
+ let unicodeError;
+ try{return attempt('utf-8')}catch(e){unicodeError=e}
+ function score(raw){
+  const parts=[];
+  function walk(v){if(parts.length>=4000)return;if(typeof v==='string'){parts.push(v);return}
+   if(Array.isArray(v)){for(const x of v){walk(x);if(parts.length>=4000)break}}
+   else if(v&&typeof v==='object')for(const x of Object.values(v)){walk(x);if(parts.length>=4000)break}
+  }
+  walk(raw);const s=parts.join(' ');
+  const cyr=(s.match(/[А-Яа-яЁё]/g)||[]).length;
+  const odd=(s.match(/[\u0080-\u009f\u2500-\u259f\u00a4\u00a6\u00ac\u00b1\u00b7]/g)||[]).length;
+  const mixed=(s.match(/[а-яё][А-ЯЁ]/g)||[]).length;
+  const words=(s.toLowerCase().match(/информат|математ|практик|подгрупп|технолог|электро|механик|русский|истори|физик|график|учебн|деятельност|дистант|автомобил|охран|язык|литератур|географ|культур|ремонт|основ|безопасност|производств/g)||[]).length;
+  return words*25+cyr-odd*12-mixed*5;
+ }
+ const candidates=[];
+ for(const encoding of ['windows-1251','ibm866','koi8-r'])try{const result=attempt(encoding);candidates.push({...result,score:score(result.raw)})}catch{}
+ if(!candidates.length)throw Error('Не удалось распознать кодировку или JSON повреждён: '+unicodeError.message);
+ candidates.sort((a,b)=>b.score-a.score);
+ const {raw,encoding}=candidates[0];return {raw,encoding};
+}
+
+let weeks=[],sourceName='',sourceEncoding='',info=collect([]),prefs={...defaults},aliases=cleanAliases(),selection=new Set(),from=0,to=0,mode='preview',dictKind='groups',db=null,ready=false,saveTimer,renderTimer,overflow=0,dragDepth=0;
 const display=(kind,original)=>Object.hasOwn(aliases[kind],original)?aliases[kind][original]:original;
 function setAlias(kind,original,value){const entries=new Map(Object.entries(aliases[kind]));if(value.trim()&&value!==original)entries.set(original,value);else entries.delete(original);aliases[kind]=Object.fromEntries(entries);queueSave()}
 function status(s,bad=false){$('status').textContent=s;$('status').classList.toggle('bad',bad)}
@@ -108,14 +149,14 @@ async function save(){clearTimeout(saveTimer);if(!db){status('IndexedDB недо
 function queueSave(){clearTimeout(saveTimer);status('Изменения…');saveTimer=setTimeout(save,400)}
 async function importSchedule(file){
  if(!file||!ready)return;status('Чтение '+file.name+'…');
- try{const raw=JSON.parse((await file.text()).replace(/^\uFEFF/,''));if(raw?.format==='eduprint-settings'){await loadPrefs(raw);return}
- const parsed=normalize(raw),next=collect(parsed);weeks=parsed;info=next;sourceName=file.name;selection=new Set(info.names.groups);from=to=0;sync();switchMode('preview');
- if(db){try{await writeDB([['schedule',{weeks,sourceName}],['settings',snapshot()]]);status('Расписание импортировано и сохранено')}catch(e){status('Импортировано в память; ошибка IndexedDB: '+e.message,true)}}else status('Импортировано в память; IndexedDB недоступна',true);
+ try{const {raw,encoding}=decodeJsonBytes(await file.arrayBuffer(),$('importEncoding').value);if(raw?.format==='eduprint-settings'){await loadPrefs(raw);return}
+ const parsed=normalize(raw),next=collect(parsed);weeks=parsed;info=next;sourceName=file.name;sourceEncoding=encoding;selection=new Set(info.names.groups);from=to=0;sync();switchMode('preview');
+ if(db){try{await writeDB([['schedule',{weeks,sourceName,sourceEncoding}],['settings',snapshot()]]);status('Расписание импортировано и сохранено · '+encodingNames[encoding])}catch(e){status('Импортировано в память; ошибка IndexedDB: '+e.message,true)}}else status('Импортировано в память; IndexedDB недоступна',true);
  }catch(e){status('Ошибка импорта: '+e.message,true)}
 }
 function labelDate(s){const m=/^(\d{1,2})[-.](\d{1,2})[-.](\d{4})$/.exec(s);return m?m[1].padStart(2,'0')+'.'+m[2].padStart(2,'0')+'.'+m[3]:s}
 function sync(){
- $('sourceInfo').textContent=weeks.length?sourceName+' · '+weeks.length+' нед. · '+info.names.groups.length+' групп':'Расписание не загружено';
+ $('sourceInfo').textContent=weeks.length?sourceName+(sourceEncoding?' · '+(encodingNames[sourceEncoding]??sourceEncoding):'')+' · '+weeks.length+' нед. · '+info.names.groups.length+' групп':'Расписание не загружено';
  for(const id of ['fromWeek','toWeek']){$(id).replaceChildren();weeks.forEach((w,i)=>{const o=new Option('№ '+w.number+' · '+labelDate(w.start),i);$(id).append(o)});$(id).disabled=!weeks.length}
  from=Math.max(0,Math.min(weeks.length-1,Number(from)||0));to=Math.max(from,Math.min(weeks.length-1,Number(to)||0));$('fromWeek').value=from;$('toWeek').value=to;
  for(const k of fields){const el=$(k);if(el.type==='checkbox')el.checked=prefs[k];else el.value=prefs[k]}
@@ -205,7 +246,7 @@ $('clearAliases').onclick=()=>{if(confirm('Сбросить все замены 
 $('resetApproval').onclick=()=>{prefs.approval=defaultApproval;$('approval').value=defaultApproval;queueSave();queueRender()};
 $('collapse').onclick=()=>{$('app').classList.toggle('collapsed');$('collapse').setAttribute('aria-expanded',String(!$('app').classList.contains('collapsed')))};
 for(const id of ['importBtn','emptyImport'])$(id).onclick=()=>{if(ready)$('file').click()};$('file').onchange=()=>{const f=$('file').files[0];$('file').value='';importSchedule(f)};
-$('importPrefs').onclick=()=>$('prefsFile').click();$('prefsFile').onchange=async()=>{try{const f=$('prefsFile').files[0];if(f)await loadPrefs(JSON.parse(await f.text()))}catch(e){status('Ошибка импорта настроек: '+e.message,true)}finally{$('prefsFile').value=''}};
+$('importPrefs').onclick=()=>$('prefsFile').click();$('prefsFile').onchange=async()=>{try{const f=$('prefsFile').files[0];if(f)await loadPrefs(decodeJsonBytes(await f.arrayBuffer(),$('importEncoding').value).raw)}catch(e){status('Ошибка импорта настроек: '+e.message,true)}finally{$('prefsFile').value=''}};
 $('saveBtn').onclick=save;$('exportBtn').onclick=download;$('printBtn').onclick=$('printTop').onclick=printNow;$('refresh').onclick=()=>mode==='preview'?render():renderDict();
 try{document.documentElement.dataset.theme=localStorage.getItem('eduproject:eduprint:theme')||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light')}catch{}
 $('theme').onclick=()=>{const root=document.documentElement;root.dataset.theme=root.dataset.theme==='dark'?'light':'dark';try{localStorage.setItem('eduproject:eduprint:theme',root.dataset.theme)}catch{}};
@@ -214,5 +255,5 @@ document.addEventListener('dragenter',e=>{if(e.dataTransfer?.types.includes('Fil
 document.addEventListener('dragover',e=>{if(e.dataTransfer?.types.includes('Files'))e.preventDefault()});
 document.addEventListener('dragleave',e=>{if(--dragDepth<=0){dragDepth=0;$('drop').hidden=true}});
 document.addEventListener('drop',e=>{if(e.dataTransfer?.files.length){e.preventDefault();dragDepth=0;$('drop').hidden=true;importSchedule(e.dataTransfer.files[0])}});
-(async()=>{try{db=await openDB();const [stored,settings]=await Promise.all([readDB('schedule'),readDB('settings')]);if(stored){weeks=stored.weeks;sourceName=stored.sourceName;info=collect(weeks)}if(settings){prefs=cleanPrefs(settings.prefs);aliases=cleanAliases(settings.aliases);selection=new Set((settings.selection??info.names.groups).filter(x=>info.names.groups.includes(x)));from=settings.from;to=settings.to}else selection=new Set(info.names.groups);status('Локальная база открыта')}catch(e){status('IndexedDB недоступна: '+e.message,true)}finally{ready=true;sync();render()}})();
+(async()=>{try{db=await openDB();const [stored,settings]=await Promise.all([readDB('schedule'),readDB('settings')]);if(stored){weeks=stored.weeks;sourceName=stored.sourceName;sourceEncoding=stored.sourceEncoding??'';info=collect(weeks)}if(settings){prefs=cleanPrefs(settings.prefs);aliases=cleanAliases(settings.aliases);selection=new Set((settings.selection??info.names.groups).filter(x=>info.names.groups.includes(x)));from=settings.from;to=settings.to}else selection=new Set(info.names.groups);status('Локальная база открыта')}catch(e){status('IndexedDB недоступна: '+e.message,true)}finally{ready=true;sync();render()}})();
 </script></body></html>

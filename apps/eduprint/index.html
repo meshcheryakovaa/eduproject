@@ -26,8 +26,13 @@
 .compact .lesson{padding:0;line-height:1.08;text-align:center;font-weight:normal}
 .compact .lesson+.lesson{padding-top:.25mm;margin-top:.25mm;border-top:.1mm dashed #555}
 .compact .sheetFoot{font-size:4pt;margin-top:1.5mm;gap:2mm;align-items:center}
-.compact .signatures{display:flex;justify-content:space-between;gap:4mm;flex:1}
-.compact .signatures span{white-space:pre-wrap;overflow-wrap:anywhere;max-width:49%}
+.sheetFoot.withSignatures{display:grid;grid-template-columns:minmax(0,1fr);gap:1mm;width:100%;align-items:start}
+.sheetFoot .signatures{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:4mm;width:100%;align-items:start}
+.sheetFoot .signatures span{white-space:pre-wrap;overflow-wrap:anywhere;min-width:0;max-width:100%}
+.sheetFoot .signatureLeft{text-align:left;justify-self:start}
+.sheetFoot .signatureRight{text-align:right;justify-self:end}
+.sheetFoot.withSignatures .pageNo{text-align:right;justify-self:end}
+#academic,#dispatcher{resize:vertical;min-height:48px}
 </style><style id="pageCSS">@page{size:A3 landscape;margin:0}</style></head>
 <body><div class="app" id="app">
 <nav class="rail" aria-label="Инструменты">
@@ -47,8 +52,8 @@
 <div class="two"><label class="field"><span>Групп на листе</span><input id="groupsPer" type="number" min="1" max="12"></label><label class="field"><span>Дней на листе</span><input id="daysPer" type="number" min="1" max="7"></label></div>
 <div class="two"><label class="field"><span>Шрифт, пт</span><input id="font" type="number" min="3" max="16" step=".1"></label><label class="field"><span>Поля, мм</span><input id="margin" type="number" min="5" max="25"></label></div>
 <label class="field"><span>Масштаб предпросмотра, %</span><select id="zoom"><option value="50">50%</option><option value="70">70%</option><option value="85">85%</option><option value="100">100%</option></select></label>
-<label class="field"><span>Порядок групп</span><select id="groupOrder"><option value="source">Как в JSON</option><option value="name">По названию</option><option value="course">По курсу, затем названию</option></select></label><label class="check"><input id="showTeachers" type="checkbox"> Преподаватели</label><label class="check"><input id="showRooms" type="checkbox"> Аудитории</label><label class="check"><input id="showTimes" type="checkbox"> Время пар</label><label class="check"><input id="hideEmpty" type="checkbox"> Скрывать пустые пары</label><label class="check"><input id="pageNumbers" type="checkbox"> Номера листов</label>
-<h3>Гриф утверждения</h3><label class="check"><input id="showApproval" type="checkbox"> Печатать гриф</label><label class="field"><span>Текст справа</span><textarea id="approval" rows="5"></textarea></label><label class="field"><span>Период слева (необязательно)</span><input id="periodOverride" placeholder="Автоматически по неделе"></label><button id="resetApproval" class="wide">Восстановить исходный гриф</button><h3>Подписи внизу</h3><label class="check"><input id="showSignatures" type="checkbox"> Печатать подписи</label><label class="field"><span>Слева</span><input id="dispatcher"></label><label class="field"><span>Справа</span><input id="academic"></label></section>
+<label class="field"><span>Порядок групп</span><select id="groupOrder"><option value="source">Как в JSON</option><option value="name">По названию</option><option value="course">По курсу, затем названию</option><option value="optimized">Оптимизировано</option></select></label><p class="muted" id="optimizationHint" hidden>Группы с похожей высотой строк собираются на одном листе, чтобы уменьшить свободное пространство и риск лишних страниц. Порядок рассчитывается по выбранным неделям.</p><label class="check"><input id="showTeachers" type="checkbox"> Преподаватели</label><label class="check"><input id="showRooms" type="checkbox"> Аудитории</label><label class="check"><input id="showTimes" type="checkbox"> Время пар</label><label class="check"><input id="hideEmpty" type="checkbox"> Скрывать пустые пары</label><label class="check"><input id="pageNumbers" type="checkbox"> Номера листов</label>
+<h3>Гриф утверждения</h3><label class="check"><input id="showApproval" type="checkbox"> Печатать гриф</label><label class="field"><span>Текст справа</span><textarea id="approval" rows="5"></textarea></label><label class="field"><span>Период слева (необязательно)</span><input id="periodOverride" placeholder="Автоматически по неделе"></label><button id="resetApproval" class="wide">Восстановить исходный гриф</button><h3>Подписи внизу</h3><label class="check"><input id="showSignatures" type="checkbox"> Печатать подписи</label><label class="field"><span>Слева</span><textarea id="dispatcher" rows="2"></textarea></label><label class="field"><span>Справа</span><textarea id="academic" rows="2"></textarea></label></section>
 <section id="dictControls" hidden><h3>Справочники</h3><p class="muted">Замены действуют во всех листах. Исходный JSON не изменяется.</p><div class="field tabs"><button data-dict="groups">Группы</button><button data-dict="teachers">Преподаватели</button><button data-dict="rooms">Аудитории</button></div><h3>Перенос настроек</h3><button id="importPrefs" class="wide">Импорт настроек JSON</button><input id="prefsFile" type="file" accept=".json,application/json" hidden><p class="muted" style="margin-top:8px">Экспорт содержит справочники и макет, но не расписание.</p></section>
 </aside>
 <main><header class="top"><div><h1 id="heading">Листы расписания</h1><p class="status" id="status" role="status">Открытие локальной базы…</p></div><div class="actions"><button id="refresh">Обновить</button><button id="printTop" class="primary">Печать / PDF</button></div></header>
@@ -88,7 +93,7 @@ function cleanPrefs(v={}){
  for(const [k,min,max] of [['groupsPer',1,12],['daysPer',1,7],['font',3,16],['margin',5,25]])if(Number.isFinite(Number(v[k])))out[k]=Math.max(min,Math.min(max,k==='font'?Math.round(Number(v[k])*10)/10:Math.round(Number(v[k]))));
  if(['A3','A4'].includes(v.paper))out.paper=v.paper;else out.paper=defaults.paper;
  if(['landscape','portrait'].includes(v.orientation))out.orientation=v.orientation;else out.orientation=defaults.orientation;
- out.layout=['compact','standard'].includes(v.layout)?v.layout:(Object.hasOwn(v,'paper')?'standard':defaults.layout);out.groupOrder=['source','name','course'].includes(v.groupOrder)?v.groupOrder:defaults.groupOrder;
+ out.layout=['compact','standard'].includes(v.layout)?v.layout:(Object.hasOwn(v,'paper')?'standard':defaults.layout);out.groupOrder=['source','name','course','optimized'].includes(v.groupOrder)?v.groupOrder:defaults.groupOrder;
  out.zoom=[50,70,85,100].includes(Number(v.zoom))?Number(v.zoom):defaults.zoom;
  // Migrate old standard profiles once; users may explicitly enable times afterwards.
  if(out.layout==='standard'&&v.standardTimesRevision!==1)out.showTimes=false;
@@ -160,6 +165,7 @@ function sync(){
  for(const id of ['fromWeek','toWeek']){$(id).replaceChildren();weeks.forEach((w,i)=>{const o=new Option('№ '+w.number+' · '+labelDate(w.start),i);$(id).append(o)});$(id).disabled=!weeks.length}
  from=Math.max(0,Math.min(weeks.length-1,Number(from)||0));to=Math.max(from,Math.min(weeks.length-1,Number(to)||0));$('fromWeek').value=from;$('toWeek').value=to;
  for(const k of fields){const el=$(k);if(el.type==='checkbox')el.checked=prefs[k];else el.value=prefs[k]}
+ $('optimizationHint').hidden=prefs.groupOrder!=='optimized';
  renderGroups();
 }
 function orderedGroups(){const xs=[...info.courses.keys()];if(prefs.groupOrder==='name')return xs.sort((a,b)=>sortNames(display('groups',a),display('groups',b)));if(prefs.groupOrder==='course')return xs.sort((a,b)=>(Number(info.courses.get(a))||0)-(Number(info.courses.get(b))||0)||sortNames(display('groups',a),display('groups',b)));return xs}
@@ -187,6 +193,101 @@ function rowPlan(idx,gs,days){
  for(const slot of [...slots].sort((a,b)=>a-b)){const cells=gs.map(g=>idx.get(g)?.get(day)?.get(slot)??[]);if(prefs.hideEmpty&&!cells.some(x=>x.length))continue;const ranges=[...new Set(cells.flat().map(l=>[l.start,l.end].filter(Boolean).join('–')).filter(Boolean))];rows.push({day,slot,cells,time:ranges.length===1?ranges[0]:'',multiple:ranges.length>1})}}
  return rows
 }
+// Optimize horizontal packs without changing the timetable.
+function optimizeGroupOrder(names,selectedWeeks,options,resolveName=(kind,x)=>x){
+ const n=names.length,k=Math.max(1,Math.min(n,Number(options.groupsPer)||1));
+ if(n<=k||k===1||!selectedWeeks.length)return {order:names.slice(),before:0,after:0};
+ const compact=options.layout==='compact',font=Number(options.font)||9;
+ let [paperW,paperH]=options.paper==='A3'?[297,420]:[210,297];if(options.orientation==='landscape')[paperW,paperH]=[paperH,paperW];
+ const usableW=paperW-2*options.margin,usableH=paperH-2*options.margin;
+ const widthFraction=compact?(options.showTimes?.95:.98):(options.showTimes?.89:.93);
+ const rowPad=compact?.65:2.5,lineH=font*25.4/72*1.12;
+ const capacity=Math.max(1,usableH-(options.showApproval?(compact?15:31):10)-(options.showSignatures?(compact?6:9):3)-(options.pageNumbers?5:0));
+ const dayStep=Math.max(1,Number(options.daysPer)||1);
+ const profiles=names.map(()=>[]),weekData=[];
+ function lineCount(text,chars){let count=1,used=0;for(const word of String(text).split(/\s+/)){if(!word)continue;const len=word.length;if(used&&used+1+len>chars){count++;used=0}if(len>chars){count+=Math.ceil(len/chars)-1;used=len%chars||chars}else used+=len+(used?1:0)}return count}
+ function demand(lessons,chars){
+  if(!lessons.length)return 0;let height=0;
+  for(const l of lessons){
+   let subject=l.subject||'—';if(l.subgroup>0&&!/подгрупп/i.test(subject))subject+=' ('+l.subgroup+' подгр.)';
+   const details=[];if(options.showTeachers&&l.teachers.length)details.push(l.teachers.map(x=>resolveName('teachers',x)).join(', '));if(options.showRooms&&l.rooms.length){const room=l.rooms.map(x=>resolveName('rooms',x)).join(', ');details.push(compact?'(каб. '+room+')':room)}
+   height+=(compact?lineCount([subject,...details].join(' '),chars):lineCount(subject,chars)+(details.length?lineCount(details.join(' · '),chars):0))*lineH;
+   if(options.showTimes&&(l.start||l.end))height+=lineH*.5;
+   if(!compact)height+=.7;
+  }
+  return height+(lessons.length-1)*(compact?.5:1.4);
+ }
+ function charsFor(count){return Math.max(4,Math.floor((usableW*widthFraction/count-(compact?.8:1.8))/(font*25.4/72*(compact?.52:.50))))}
+ for(const w of selectedWeeks){
+  const idx=indexWeek(w),days=[...new Set(w.groups.flatMap(g=>g.days.map(d=>d.day)))].sort((a,b)=>a-b),blocks=[];
+  for(let di=0;di<days.length;di+=dayStep){
+   const rows=[];
+   for(const day of days.slice(di,di+dayStep)){
+    const slots=new Set();for(const name of names)for(const slot of idx.get(name)?.get(day)?.keys()??[])slots.add(slot);
+    if(!options.hideEmpty)for(let s=1;s<=Math.max(6,...slots);s++)slots.add(s);
+    for(const slot of [...slots].sort((a,b)=>a-b))rows.push({day,slot});
+   }
+   blocks.push(rows);
+  }
+  const present=names.map(g=>idx.has(g));
+  const vectors=names.map(g=>blocks.map(rows=>rows.map(r=>demand(idx.get(g)?.get(r.day)?.get(r.slot)??[],charsFor(k)))));
+  for(let i=0;i<n;i++)for(const block of vectors[i])for(const v of block)profiles[i].push(v);
+  weekData.push({present,blocks,idx,cache:new Map([[k,vectors]])});
+ }
+ const baseline=names.map((_,i)=>i);
+ function cost(order){
+  let pages=0,total=0;
+  for(const w of weekData){
+   const filtered=order.filter(i=>w.present[i]);
+   for(let p=0;p<filtered.length;p+=k){
+    const pack=filtered.slice(p,p+k),count=pack.length;
+    let vectors=w.cache.get(count);
+    if(!vectors){vectors=names.map(g=>w.blocks.map(rows=>rows.map(r=>demand(w.idx.get(g)?.get(r.day)?.get(r.slot)??[],charsFor(count)))));w.cache.set(count,vectors)}
+    for(let b=0;b<w.blocks.length;b++){
+     const dayHeights=new Map();let height=0;
+     for(let r=0;r<w.blocks[b].length;r++){
+      let maximum=0;for(const i of pack)maximum=Math.max(maximum,vectors[i][b][r]);
+      if(options.hideEmpty&&!maximum)continue;
+      const day=w.blocks[b][r].day;
+      dayHeights.set(day,(dayHeights.get(day)||0)+maximum+rowPad);
+     }
+     for(const [day,value] of dayHeights)height+=Math.max(value,(dayNames[day]?.length||5)*lineH);
+     if(!height)continue;
+     pages+=Math.max(1,Math.ceil(height/capacity));total+=height;
+    }
+   }
+  }
+  return {pages,total};
+ }
+ const better=(a,b)=>a.pages<b.pages||(a.pages===b.pages&&a.total<b.total-1e-7);
+ const weights=profiles.map(v=>v.reduce((sum,x)=>sum+x,0));
+ const ranked=baseline.slice().sort((a,b)=>weights[b]-weights[a]||a-b);
+ function cluster(seeds){
+  const remaining=new Set(seeds),out=[];
+  for(const seed of seeds){
+   if(!remaining.delete(seed))continue;
+   const pack=[seed],envelope=profiles[seed].slice();
+   while(pack.length<k&&remaining.size){
+    let best=-1,score=Infinity;
+    for(const i of remaining){
+     let distance=0;const vec=profiles[i];
+     for(let j=0;j<envelope.length;j++)distance+=Math.abs(envelope[j]-vec[j]);
+     if(distance<score-1e-7){score=distance;best=i}
+    }
+    remaining.delete(best);pack.push(best);
+    for(let j=0;j<envelope.length;j++)envelope[j]=Math.max(envelope[j],profiles[best][j]);
+   }
+   out.push(...pack);
+  }
+  return out;
+ }
+ const initial=cost(baseline);let best=baseline,bestCost=initial;
+ for(const candidate of [ranked,cluster(ranked),cluster(ranked.slice().reverse()),cluster(baseline)]){
+  const c=cost(candidate);if(better(c,bestCost)){best=candidate;bestCost=c}
+ }
+ return {order:best.map(i=>names[i]),before:initial.total,after:bestCost.total,pagesBefore:initial.pages,pagesAfter:bestCost.pages};
+}
+
 function dateFor(w,row){const dates=[...new Set(row.cells.flat().map(l=>l.date).filter(Boolean))];if(dates.length===1)return labelDate(dates[0]);const m=/^(\d{1,2})[-.](\d{1,2})[-.](\d{4})$/.exec(w.start);if(!m)return '';const d=new Date(Date.UTC(+m[3],+m[2]-1,+m[1]+row.day-1));return d.toLocaleDateString('ru-RU',{timeZone:'UTC'})}
 function makeSheet(w,gs,rows){
  const {w:width,h:height}=sizes(),wrap=el('div','sheetWrap'),sheet=el('article',prefs.layout==='compact'?'sheet compact':'sheet'),body=el('div','sheetBody'),head=el('div','sheetHead');
@@ -197,7 +298,7 @@ function makeSheet(w,gs,rows){
  rows.forEach((r,i)=>{const tr=el('tr');if(compact){if(!i||rows[i-1].day!==r.day)tr.classList.add('dayStart');if(!rows[i+1]||rows[i+1].day!==r.day)tr.classList.add('dayEnd')}if(!i||rows[i-1].day!==r.day){let n=1;while(rows[i+n]?.day===r.day)n++;const td=el('td','day');td.rowSpan=n;td.append(el('span','dayName',dayNames[r.day].toLocaleLowerCase('ru')));if(!compact){const date=dateFor(w,r);if(date)td.append(el('div','time',date))}tr.append(td)}
  const pair=el('td','pair',String(r.slot));if(prefs.showTimes&&r.time)pair.append(el('div','time',r.time));tr.append(pair);
  for(const ls of r.cells){const td=el('td');for(const l of ls){const cell=el('div','lesson');let subj=l.subject||'—';if(l.subgroup>0&&!/подгрупп/i.test(subj))subj+=' ('+l.subgroup+' подгр.)';const detail=[];if(prefs.showTeachers&&l.teachers.length)detail.push(l.teachers.map(x=>display('teachers',x)).join(', '));if(prefs.showRooms&&l.rooms.length){const room=l.rooms.map(x=>display('rooms',x)).join(', ');detail.push(compact?'(каб. '+room+')':room)}if(compact)cell.textContent=[subj,...detail].join(' ');else{cell.append(el('div','subject',subj));if(detail.length)cell.append(el('div','detail',detail.join(' · ')))}if(prefs.showTimes&&r.multiple&&(l.start||l.end))cell.append(el('div','time',[l.start,l.end].filter(Boolean).join('–')));td.append(cell)}tr.append(td)}tbody.append(tr)});
- table.append(tbody);body.append(table);const footer=el('div','sheetFoot');if(prefs.showSignatures){const sig=el('div','signatures');sig.append(el('span','',prefs.dispatcher),el('span','',prefs.academic));footer.append(sig)}else if(!compact)footer.append(el('span','','Неделя '+w.number));if(prefs.pageNumbers)footer.append(el('span','pageNo','Лист 000 / 000'));body.append(footer);sheet.append(body);wrap.append(sheet);return {wrap,sheet,body}
+ table.append(tbody);body.append(table);const footer=el('div','sheetFoot');if(prefs.showSignatures){footer.classList.add('withSignatures');const sig=el('div','signatures');sig.append(el('span','signatureLeft',prefs.dispatcher),el('span','signatureRight',prefs.academic));footer.append(sig)}else if(!compact)footer.append(el('span','','Неделя '+w.number));if(prefs.pageNumbers)footer.append(el('span','pageNo','Лист 000 / 000'));body.append(footer);sheet.append(body);wrap.append(sheet);return {wrap,sheet,body}
 }
 function fitSheets(w,gs,rows){
  if(!rows.length)return;
@@ -220,7 +321,9 @@ function render(){
  const {w,h}=sizes();$('pageCSS').textContent='@page{size:'+w+'mm '+h+'mm;margin:0}';
  $('empty').hidden=weeks.length>0;
  if(!weeks.length){$('summary').textContent='';return}
- const gs=orderedGroups().filter(g=>selection.has(g));const selected=weeks.slice(from,to+1);
+ let gs=orderedGroups().filter(g=>selection.has(g));const selected=weeks.slice(from,to+1);
+ $('optimizationHint').hidden=prefs.groupOrder!=='optimized';
+ let optimization=null;if(prefs.groupOrder==='optimized'){optimization=optimizeGroupOrder(gs,selected,prefs,display);gs=optimization.order;}
  if(!gs.length){$('summary').textContent='Выберите группы слева.';return}
  for(const w of selected){
  const idx=indexWeek(w),days=[...new Set(w.groups.flatMap(g=>g.days.map(d=>d.day)))].sort((a,b)=>a-b);
@@ -228,7 +331,7 @@ function render(){
  }
  const count=$('sheets').children.length;
  if(prefs.pageNumbers)[...$('sheets').querySelectorAll('.pageNo')].forEach((n,i)=>n.textContent='Лист '+(i+1)+' / '+count);
- $('summary').textContent=selected.length+' нед. · '+gs.length+' групп · '+count+' листов · '+prefs.paper+' / '+(prefs.orientation==='landscape'?'альбомная':'книжная')+' · '+info.total+' занятий в исходном файле';
+ $('summary').textContent=selected.length+' нед. · '+gs.length+' групп · '+count+' листов · '+prefs.paper+' / '+(prefs.orientation==='landscape'?'альбомная':'книжная')+' · '+info.total+' занятий в исходном файле'+(optimization&&optimization.before>0?' · расчётная экономия высоты '+Math.round((1-optimization.after/optimization.before)*100)+'%':'');
  if(!count)$('layoutWarning').textContent='В выбранном диапазоне нет строк для печати.';else if(prefs.layout==='compact'){const expected=selected.reduce((sum,w)=>sum+Math.ceil(gs.filter(g=>w.groups.some(x=>x.name===g)).length/prefs.groupsPer)*Math.ceil(new Set(w.groups.flatMap(g=>g.days.map(d=>d.day))).size/prefs.daysPer),0);if(count>expected)$('layoutWarning').textContent='Некоторые блоки разделены из-за длинного текста. Для целой недели уменьшите число групп на листе или выберите А3.';}
  if(overflow)$('layoutWarning').textContent='Не помещается листов: '+overflow+'. Уменьшите шрифт, поля или выберите более крупный формат. Печать заблокирована до устранения переполнения.';
 }

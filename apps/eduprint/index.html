@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>EduPrint — Подготовка расписания к печати</title>
+<style>
+:root{--ink:#172b3b;--muted:#637585;--line:#dce4eb;--accent:#155e89;--bg:#f2f5f8;--panel:#fff;--field:#fff;--hover:#e8f1f7;--edge:#c9d5df;--rail:#18384e;--active:#dcebf6;--danger:#a03928;color-scheme:light}
+:root[data-theme=dark]{--ink:#e0e8ef;--muted:#a3b3c2;--line:#334657;--accent:#75b9e8;--bg:#111b24;--panel:#1a2935;--field:#202f3d;--hover:#293f50;--edge:#405566;--rail:#101c26;--active:#254860;--danger:#ffad9e;color-scheme:dark}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:13px/1.45 system-ui,-apple-system,'Segoe UI',sans-serif}button,input,select,textarea{font:inherit;color:var(--ink);background:var(--field);border:1px solid var(--edge);border-radius:5px;padding:7px 9px;min-width:0}button{cursor:pointer;font-weight:600}button:hover{background:var(--hover)}button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outline-offset:1px}button:disabled{opacity:.45;cursor:default}button.primary{background:#155e89;color:#fff;border-color:#155e89}a{color:var(--accent)}[hidden]{display:none!important}.app{height:100dvh;display:grid;grid-template-columns:48px 280px minmax(0,1fr);overflow:hidden}.app.collapsed{grid-template-columns:48px 0 minmax(0,1fr)}.app.collapsed aside{visibility:hidden;padding:0;overflow:hidden}.rail{background:var(--rail);display:flex;flex-direction:column;align-items:center;padding:8px 4px;gap:6px;overflow:auto}.rail button,.rail a{width:38px;height:38px;display:grid;place-items:center;flex:none;border:0;border-radius:6px;background:transparent;color:#e3edf5;text-decoration:none;padding:8px}.rail button:hover,.rail a:hover,.rail button.active{background:#ffffff24}.rail svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}.rail hr{width:26px;border:0;border-top:1px solid #ffffff36;margin:3px 0}.rail .bottom{margin-top:auto}aside{background:var(--panel);border-right:1px solid var(--line);padding:16px 13px;overflow:auto}h1,h2,h3,p{margin:0}h1{font-size:20px;letter-spacing:-.4px}h2{font-size:15px;margin-bottom:8px}h3{font-size:12px;color:var(--muted);letter-spacing:.6px;text-transform:uppercase;margin:16px 0 7px}.muted{color:var(--muted);font-size:12px}.field{display:grid;gap:4px;margin:9px 0}.field>span{font-size:12px;color:var(--muted)}.field input,.field select,.field textarea{width:100%}.two{display:grid;grid-template-columns:1fr 1fr;gap:7px}.check{display:flex;align-items:center;gap:6px;margin:7px 0}.check input{accent-color:#155e89}.actions{display:flex;flex-wrap:wrap;gap:6px}.wide{width:100%}.groupList{max-height:34vh;overflow:auto;border:1px solid var(--line);padding:5px 7px;margin:8px 0}.groupList label{display:flex;align-items:center;gap:7px;padding:3px;overflow-wrap:anywhere}.groupList small{margin-left:auto;color:var(--muted);white-space:nowrap}main{min-width:0;display:flex;flex-direction:column;overflow:hidden}.top{min-height:59px;background:var(--panel);border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 18px;flex-wrap:wrap}.top .actions{align-items:center}.status{font-size:12px;color:var(--muted)}.status.bad,.warning{color:var(--danger)}.body{flex:1;min-height:0;overflow:auto;padding:16px 20px}.summary{display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin-bottom:12px;color:var(--muted)}.summary strong{color:var(--ink)}.empty{border:2px dashed var(--edge);background:var(--panel);padding:42px 18px;text-align:center;border-radius:8px;max-width:760px;margin:30px auto}.empty p{margin:8px 0 16px}.sheetStack{display:flex;flex-direction:column;align-items:flex-start;gap:18px;width:max-content;min-width:100%}.sheetWrap{position:relative;align-self:center;flex:none}.sheet{background:#fff;color:#111;box-shadow:0 2px 12px #0002;box-sizing:border-box;overflow:visible;font-family:'Times New Roman',serif;line-height:1.12;position:relative;transform-origin:top left}.sheetBody{width:100%;display:flow-root}.sheetHead{display:flex;align-items:flex-start;justify-content:space-between;gap:8mm;margin-bottom:3mm;font-size:12pt}.period{font-size:15pt;font-weight:bold;max-width:58%;overflow-wrap:anywhere}.approval{white-space:pre-wrap;overflow-wrap:anywhere;max-width:48%;text-align:left}.schedule{border-collapse:collapse;table-layout:fixed;width:100%;color:#111;font-size:inherit}.schedule th,.schedule td{border:.25mm solid #333;padding:1.1mm .9mm;vertical-align:middle;overflow-wrap:anywhere}.schedule th{font-weight:bold;background:#eee;text-align:center}.schedule .day{font-weight:bold;text-align:center}.schedule .pair{text-align:center}.schedule .time{font-size:.82em;white-space:normal}.lesson{padding:.35mm 0;text-align:center}.lesson+.lesson{border-top:1px dashed #777;margin-top:.7mm;padding-top:.7mm}.subject{font-weight:bold}.detail{font-size:.9em;margin-top:.45mm}.sheetFoot{display:flex;justify-content:space-between;margin-top:2mm;font-size:9pt;gap:5mm}.dictPanel{max-width:1150px;margin:0 auto}.dictHeader{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px}.dictTable{width:100%;border-collapse:collapse;background:var(--panel);table-layout:fixed}.dictTable th,.dictTable td{border:1px solid var(--line);padding:6px;text-align:left;overflow-wrap:anywhere}.dictTable th{background:var(--hover);position:sticky;top:0;z-index:1}.dictTable input{width:100%}.dictTable td:last-child,.dictTable th:last-child{width:72px;text-align:center}.drop{border:3px dashed var(--accent);background:var(--panel);position:fixed;inset:10px;display:grid;place-items:center;z-index:100;pointer-events:none;font-size:24px;color:var(--accent)}.notice{margin:8px 0;padding:8px;border:1px solid var(--edge);border-radius:5px}.tabs button.active{background:var(--active);border-color:var(--accent)}@media(max-width:850px){.app{grid-template-columns:42px 230px minmax(0,1fr)}.top{padding:8px}.body{padding:8px}aside{padding:9px}.top h1{font-size:16px}}@media print{html,body{background:#fff!important;color:#111!important;margin:0!important;padding:0!important;overflow:visible!important;height:auto!important}.app,main,.body{display:block!important;overflow:visible!important;height:auto!important;margin:0!important;padding:0!important}.rail,aside,.top,.summary,.empty,.dictPanel,.drop,.screenOnly{display:none!important}.sheetStack{display:block!important;width:auto!important;min-width:0!important}.sheetWrap{display:block!important;width:auto!important;height:auto!important;break-after:page;page-break-after:always;margin:0!important}.sheetWrap:last-child{break-after:auto;page-break-after:auto}.sheet{box-shadow:none!important;transform:none!important;margin:0!important;break-inside:avoid;print-color-adjust:exact;-webkit-print-color-adjust:exact}.schedule tr{break-inside:avoid}.schedule th{background:#eee!important}}
+</style><style id="pageCSS">@page{size:A3 landscape;margin:0}</style></head>
+<body><div class="app" id="app">
+<nav class="rail" aria-label="Инструменты">
+<button id="collapse" title="Свернуть панель" aria-label="Свернуть панель"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg></button><hr>
+<button id="importBtn" title="Импорт расписания JSON" aria-label="Импорт расписания"><svg viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg></button>
+<button id="previewBtn" class="active" title="Листы печати" aria-label="Листы печати"><svg viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h8"/></svg></button>
+<button id="dictBtn" title="Справочники" aria-label="Справочники"><svg viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M9 3v18M12 8h5M12 12h5M12 16h5"/></svg></button>
+<button id="saveBtn" title="Сохранить в IndexedDB" aria-label="Сохранить"><svg viewBox="0 0 24 24"><path d="M4 3h13l4 4v14H3V3zM7 3v7h10V3M7 21v-7h10v7"/></svg></button>
+<button id="exportBtn" title="Экспорт настроек и справочников" aria-label="Экспорт настроек"><svg viewBox="0 0 24 24"><path d="M12 16V4m-5 5 5-5 5 5M4 16v4h16v-4"/></svg></button>
+<button id="printBtn" title="Печать / PDF" aria-label="Печать"><svg viewBox="0 0 24 24"><path d="M7 8V3h10v5M7 17H4V9h16v8h-3M7 14h10v7H7zM17 11h1"/></svg></button><hr>
+<button id="theme" class="bottom" title="Переключить тему" aria-label="Переключить тему"><svg viewBox="0 0 24 24"><path d="M20 15a9 9 0 0 1-11-11 9 9 0 1 0 11 11z"/></svg></button>
+<a href="../../" title="Каталог EduProject" aria-label="Каталог EduProject"><svg viewBox="0 0 24 24"><path d="m3 10 9-7 9 7v11h-7v-7h-4v7H3z"/></svg></a></nav>
+<aside><h2>EduPrint</h2><p class="muted" id="sourceInfo">Расписание не загружено</p><input id="file" type="file" accept=".json,application/json" hidden>
+<section id="previewControls"><h3>Период расписания</h3><div class="two"><label class="field"><span>С недели</span><select id="fromWeek"></select></label><label class="field"><span>По неделю</span><select id="toWeek"></select></label></div>
+<h3>Группы</h3><input class="wide" id="groupSearch" type="search" placeholder="Поиск группы"><div class="actions" style="margin-top:7px"><button id="allGroups">Все</button><button id="noGroups">Снять все</button><button id="filteredGroups">По поиску</button></div><div class="groupList" id="groupList"></div><p class="muted" id="groupCount"></p>
+<h3>Параметры листа</h3><div class="two"><label class="field"><span>Формат</span><select id="paper"><option>A3</option><option>A4</option></select></label><label class="field"><span>Ориентация</span><select id="orientation"><option value="landscape">Альбомная</option><option value="portrait">Книжная</option></select></label></div>
+<div class="two"><label class="field"><span>Групп на листе</span><input id="groupsPer" type="number" min="1" max="12"></label><label class="field"><span>Дней на листе</span><input id="daysPer" type="number" min="1" max="7"></label></div>
+<div class="two"><label class="field"><span>Шрифт, пт</span><input id="font" type="number" min="6" max="16" step=".5"></label><label class="field"><span>Поля, мм</span><input id="margin" type="number" min="5" max="25"></label></div>
+<label class="field"><span>Масштаб предпросмотра, %</span><select id="zoom"><option value="50">50%</option><option value="70">70%</option><option value="85">85%</option><option value="100">100%</option></select></label>
+<label class="check"><input id="showTeachers" type="checkbox"> Преподаватели</label><label class="check"><input id="showRooms" type="checkbox"> Аудитории</label><label class="check"><input id="showTimes" type="checkbox"> Время пар</label><label class="check"><input id="hideEmpty" type="checkbox"> Скрывать пустые пары</label><label class="check"><input id="pageNumbers" type="checkbox"> Номера листов</label>
+<h3>Гриф утверждения</h3><label class="check"><input id="showApproval" type="checkbox"> Печатать гриф</label><label class="field"><span>Текст справа</span><textarea id="approval" rows="5"></textarea></label><label class="field"><span>Период слева (необязательно)</span><input id="periodOverride" placeholder="Автоматически по неделе"></label><button id="resetApproval" class="wide">Восстановить исходный гриф</button></section>
+<section id="dictControls" hidden><h3>Справочники</h3><p class="muted">Замены действуют во всех листах. Исходный JSON не изменяется.</p><div class="field tabs"><button data-dict="groups">Группы</button><button data-dict="teachers">Преподаватели</button><button data-dict="rooms">Аудитории</button></div><h3>Перенос настроек</h3><button id="importPrefs" class="wide">Импорт настроек JSON</button><input id="prefsFile" type="file" accept=".json,application/json" hidden><p class="muted" style="margin-top:8px">Экспорт содержит справочники и макет, но не расписание.</p></section>
+</aside>
+<main><header class="top"><div><h1 id="heading">Листы расписания</h1><p class="status" id="status" role="status">Открытие локальной базы…</p></div><div class="actions"><button id="refresh">Обновить</button><button id="printTop" class="primary">Печать / PDF</button></div></header>
+<div class="body" id="body"><section id="preview"><div class="summary" id="summary"></div><div class="empty" id="empty"><h2>Импортируйте расписание</h2><p class="muted">Выберите JSON или перетащите файл в окно. Поддерживаются файлы с массивом timetable.</p><button id="emptyImport" class="primary">Выбрать JSON</button></div><div class="warning screenOnly" id="layoutWarning" role="alert"></div><div class="sheetStack" id="sheets"></div></section>
+<section class="dictPanel" id="directory" hidden><div class="dictHeader"><div><h2 id="dictTitle"></h2><p class="muted" id="dictCount"></p></div><button id="clearAliases">Сбросить замены раздела</button></div><label class="field"><span>Поиск по исходному и печатному названию</span><input id="dictSearch" type="search" placeholder="Поиск"></label><table class="dictTable"><thead><tr><th>Значение из JSON</th><th>Отображаемое название</th><th>Сброс</th></tr></thead><tbody id="dictRows"></tbody></table></section></div></main></div>
+<div id="drop" class="drop" hidden>Отпустите файл JSON для импорта</div>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+const defaultApproval='Утверждаю\nДиректор ГАПОУ ТО ТКТТС\n_________________ В.Н. Тамочкин\n___  ____________  ______ год';
+const defaults={paper:'A3',orientation:'landscape',groupsPer:6,daysPer:2,font:9,margin:10,zoom:70,showTeachers:true,showRooms:true,showTimes:true,hideEmpty:false,pageNumbers:true,showApproval:true,approval:defaultApproval,periodOverride:''};
+const dictNames={groups:'Группы',teachers:'Преподаватели',rooms:'Аудитории'};
+const dayNames=['','Понедельник','Вторник','Среда','Четверг','Пятница','Суббота','Воскресенье'];
+const fields=Object.keys(defaults);
+const sortNames=(a,b)=>a.localeCompare(b,'ru',{numeric:true});
+const arr=(v,label)=>{if(!Array.isArray(v))throw Error('Ожидался массив: '+label);return v};
+const name=(v,label)=>{if(typeof v!=='string'||!v.trim())throw Error('Нет названия: '+label);return v};
+const int=(v,min,max,label)=>{const n=Number(v);if(!Number.isInteger(n)||n<min||n>max)throw Error('Некорректное поле '+label+': '+v);return n};
+function normalize(raw){
+ const top=Array.isArray(raw)?raw:[raw], weeks=[];
+ for(const wrapper of top)for(const w of arr(wrapper?.timetable,'timetable')){
+  const groups=arr(w.groups,'groups').map(g=>({name:name(g.group_name,'group_name'),course:g.course??'',days:arr(g.days,'days').map(d=>({day:int(d.weekday,1,7,'weekday'),lessons:arr(d.lessons??[],'lessons').map(l=>({subject:typeof l.subject==='string'?l.subject:'',subgroup:Number(l.subgroup)||0,slot:int(l.time,1,30,'time'),start:String(l.time_start??''),end:String(l.time_end??''),date:String(l.date??''),teachers:arr(l.teachers??[],'teachers').map(t=>name(t.teacher_name,'teacher_name')),rooms:arr(l.auditories??[],'auditories').map(a=>name(a.auditory_name,'auditory_name'))}))}))}));
+  weeks.push({number:int(w.week_number,0,1000,'week_number'),start:String(w.date_start??''),end:String(w.date_end??''),groups});
+ }
+ if(!weeks.length)throw Error('В файле нет недель расписания');
+ return weeks;
+}
+function collect(weeks){
+ const sets={groups:new Set(),teachers:new Set(),rooms:new Set()}, courses=new Map();let total=0;
+ for(const w of weeks)for(const g of w.groups){sets.groups.add(g.name);if(!courses.has(g.name))courses.set(g.name,g.course);for(const d of g.days)for(const l of d.lessons){total++;for(const x of l.teachers)sets.teachers.add(x);for(const x of l.rooms)sets.rooms.add(x)}}
+ return {names:Object.fromEntries(Object.entries(sets).map(([k,v])=>[k,[...v].sort(sortNames)])),courses,total};
+}
+function cleanPrefs(v={}){
+ const out={...defaults};for(const k of fields){if(typeof defaults[k]==='boolean'&&typeof v[k]==='boolean')out[k]=v[k];if(typeof defaults[k]==='string'&&typeof v[k]==='string')out[k]=v[k];}
+ for(const [k,min,max] of [['groupsPer',1,12],['daysPer',1,7],['font',6,16],['margin',5,25]])if(Number.isFinite(Number(v[k])))out[k]=Math.max(min,Math.min(max,k==='font'?Math.round(Number(v[k])*2)/2:Math.round(Number(v[k]))));
+ if(['A3','A4'].includes(v.paper))out.paper=v.paper;else out.paper=defaults.paper;
+ if(['landscape','portrait'].includes(v.orientation))out.orientation=v.orientation;else out.orientation=defaults.orientation;
+ out.zoom=[50,70,85,100].includes(Number(v.zoom))?Number(v.zoom):defaults.zoom;
+ return out;
+}
+function cleanAliases(v){return Object.fromEntries(Object.keys(dictNames).map(k=>[k,Object.fromEntries(Object.entries(v?.[k]??{}).filter(([a,b])=>a&&typeof b==='string'&&b.trim()&&b!==a))]))}
+let weeks=[],sourceName='',info=collect([]),prefs={...defaults},aliases=cleanAliases(),selection=new Set(),from=0,to=0,mode='preview',dictKind='groups',db=null,ready=false,saveTimer,renderTimer,overflow=0,dragDepth=0;
+const display=(kind,original)=>Object.hasOwn(aliases[kind],original)?aliases[kind][original]:original;
+function setAlias(kind,original,value){const entries=new Map(Object.entries(aliases[kind]));if(value.trim()&&value!==original)entries.set(original,value);else entries.delete(original);aliases[kind]=Object.fromEntries(entries);queueSave()}
+function status(s,bad=false){$('status').textContent=s;$('status').classList.toggle('bad',bad)}
+function openDB(){return new Promise((resolve,reject)=>{const r=indexedDB.open('eduproject:eduprint',1);r.onupgradeneeded=()=>r.result.createObjectStore('data');r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);r.onblocked=()=>reject(Error('База заблокирована другой вкладкой'))})}
+function readDB(key){return new Promise((resolve,reject)=>{const t=db.transaction('data','readonly'),r=t.objectStore('data').get(key);r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error)})}
+function writeDB(entries){return new Promise((resolve,reject)=>{const t=db.transaction('data','readwrite');for(const [k,v] of entries)t.objectStore('data').put(v,k);t.oncomplete=resolve;t.onerror=()=>reject(t.error);t.onabort=()=>reject(t.error)})}
+function snapshot(){return {prefs,aliases,selection:[...selection],from,to}}
+async function save(){clearTimeout(saveTimer);if(!db){status('IndexedDB недоступна: экспортируйте настройки',true);return}try{await writeDB([['settings',snapshot()]]);status('Сохранено в IndexedDB')}catch(e){status('Ошибка сохранения: '+e.message,true)}}
+function queueSave(){clearTimeout(saveTimer);status('Изменения…');saveTimer=setTimeout(save,400)}
+async function importSchedule(file){
+ if(!file||!ready)return;status('Чтение '+file.name+'…');
+ try{const raw=JSON.parse((await file.text()).replace(/^\uFEFF/,''));if(raw?.format==='eduprint-settings'){await loadPrefs(raw);return}
+ const parsed=normalize(raw),next=collect(parsed);weeks=parsed;info=next;sourceName=file.name;selection=new Set(info.names.groups);from=to=0;sync();switchMode('preview');
+ if(db){try{await writeDB([['schedule',{weeks,sourceName}],['settings',snapshot()]]);status('Расписание импортировано и сохранено')}catch(e){status('Импортировано в память; ошибка IndexedDB: '+e.message,true)}}else status('Импортировано в память; IndexedDB недоступна',true);
+ }catch(e){status('Ошибка импорта: '+e.message,true)}
+}
+function labelDate(s){const m=/^(\d{1,2})[-.](\d{1,2})[-.](\d{4})$/.exec(s);return m?m[1].padStart(2,'0')+'.'+m[2].padStart(2,'0')+'.'+m[3]:s}
+function sync(){
+ $('sourceInfo').textContent=weeks.length?sourceName+' · '+weeks.length+' нед. · '+info.names.groups.length+' групп':'Расписание не загружено';
+ for(const id of ['fromWeek','toWeek']){$(id).replaceChildren();weeks.forEach((w,i)=>{const o=new Option('№ '+w.number+' · '+labelDate(w.start),i);$(id).append(o)});$(id).disabled=!weeks.length}
+ from=Math.max(0,Math.min(weeks.length-1,Number(from)||0));to=Math.max(from,Math.min(weeks.length-1,Number(to)||0));$('fromWeek').value=from;$('toWeek').value=to;
+ for(const k of fields){const el=$(k);if(el.type==='checkbox')el.checked=prefs[k];else el.value=prefs[k]}
+ renderGroups();
+}
+function visibleGroups(){const q=$('groupSearch').value.toLocaleLowerCase('ru').trim();return info.names.groups.filter(x=>(x+' '+display('groups',x)+' '+info.courses.get(x)).toLocaleLowerCase('ru').includes(q))}
+function renderGroups(){
+ $('groupList').replaceChildren();for(const x of visibleGroups()){const label=document.createElement('label'),check=document.createElement('input'),s=document.createElement('span'),c=document.createElement('small');check.type='checkbox';check.checked=selection.has(x);s.textContent=display('groups',x);s.title=x;c.textContent=info.courses.get(x)?info.courses.get(x)+' курс':'';check.onchange=()=>{check.checked?selection.add(x):selection.delete(x);updateCount();queueSave();queueRender()};label.append(check,s,c);$('groupList').append(label)}updateCount()
+}
+function updateCount(){$('groupCount').textContent='Выбрано '+selection.size+' из '+info.names.groups.length}
+function switchMode(next){mode=next;$('preview').hidden=next!=='preview';$('directory').hidden=next!=='dict';$('previewControls').hidden=next!=='preview';$('dictControls').hidden=next!=='dict';$('previewBtn').classList.toggle('active',next==='preview');$('dictBtn').classList.toggle('active',next==='dict');$('heading').textContent=next==='preview'?'Листы расписания':'Справочники';$('printTop').hidden=next!=='preview';$('body').scrollTop=0;if(next==='preview'){renderGroups();render()}else renderDict()}
+function renderDict(){
+ const q=$('dictSearch').value.toLocaleLowerCase('ru').trim(),names=[...new Set([...info.names[dictKind],...Object.keys(aliases[dictKind])])].sort(sortNames);
+ $('dictTitle').textContent=dictNames[dictKind];$('dictCount').textContent=names.length+' значений · '+Object.keys(aliases[dictKind]).length+' замен';
+ for(const b of document.querySelectorAll('[data-dict]'))b.classList.toggle('active',b.dataset.dict===dictKind);
+ $('dictRows').replaceChildren();for(const x of names.filter(x=>(x+' '+display(dictKind,x)).toLocaleLowerCase('ru').includes(q))){
+ const tr=document.createElement('tr'),a=document.createElement('td'),b=document.createElement('td'),c=document.createElement('td'),input=document.createElement('input'),reset=document.createElement('button');a.textContent=x;input.value=Object.hasOwn(aliases[dictKind],x)?aliases[dictKind][x]:'';input.placeholder=x;input.setAttribute('aria-label','Печатное название: '+x);input.oninput=()=>{setAlias(dictKind,x,input.value);$('dictCount').textContent=names.length+' значений · '+Object.keys(aliases[dictKind]).length+' замен'};reset.textContent='↶';reset.title='Вернуть исходное значение';reset.onclick=()=>{setAlias(dictKind,x,'');renderDict()};b.append(input);c.append(reset);tr.append(a,b,c);$('dictRows').append(tr)}
+}
+function el(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e}
+function chunks(xs,n){const out=[];for(let i=0;i<xs.length;i+=n)out.push(xs.slice(i,i+n));return out}
+function sizes(){let [w,h]=prefs.paper==='A3'?[297,420]:[210,297];if(prefs.orientation==='landscape')[w,h]=[h,w];return {w,h}}
+function indexWeek(w){
+ const map=new Map();for(const g of w.groups){if(!map.has(g.name))map.set(g.name,new Map());const ds=map.get(g.name);for(const d of g.days){if(!ds.has(d.day))ds.set(d.day,new Map());const ss=ds.get(d.day);for(const l of d.lessons){if(!ss.has(l.slot))ss.set(l.slot,[]);ss.get(l.slot).push(l)}}}return map
+}
+function rowPlan(idx,gs,days){
+ const rows=[];for(const day of days){const slots=new Set();for(const g of gs)for(const k of idx.get(g)?.get(day)?.keys()??[])slots.add(k);if(!prefs.hideEmpty){const max=Math.max(6,...slots);for(let i=1;i<=max;i++)slots.add(i)}
+ for(const slot of [...slots].sort((a,b)=>a-b)){const cells=gs.map(g=>idx.get(g)?.get(day)?.get(slot)??[]);if(prefs.hideEmpty&&!cells.some(x=>x.length))continue;const ranges=[...new Set(cells.flat().map(l=>[l.start,l.end].filter(Boolean).join('–')).filter(Boolean))];rows.push({day,slot,cells,time:ranges.length===1?ranges[0]:'',multiple:ranges.length>1})}}
+ return rows
+}
+function dateFor(w,row){const dates=[...new Set(row.cells.flat().map(l=>l.date).filter(Boolean))];if(dates.length===1)return labelDate(dates[0]);const m=/^(\d{1,2})[-.](\d{1,2})[-.](\d{4})$/.exec(w.start);if(!m)return '';const d=new Date(Date.UTC(+m[3],+m[2]-1,+m[1]+row.day-1));return d.toLocaleDateString('ru-RU',{timeZone:'UTC'})}
+function makeSheet(w,gs,rows){
+ const {w:width,h:height}=sizes(),wrap=el('div','sheetWrap'),sheet=el('article','sheet'),body=el('div','sheetBody'),head=el('div','sheetHead');
+ sheet.style.cssText='width:'+width+'mm;height:'+height+'mm;padding:'+prefs.margin+'mm;font-size:'+prefs.font+'pt';
+ const period=prefs.periodOverride.trim()||'Расписание с '+(labelDate(w.start)||'__')+' по '+(labelDate(w.end)||'___');head.append(el('div','period',period));if(prefs.showApproval)head.append(el('div','approval',prefs.approval));body.append(head);
+ const table=el('table','schedule'),cg=el('colgroup');for(const width of ['10%','7%',...gs.map(()=>83/gs.length+'%')]){const col=el('col');col.style.width=width;cg.append(col)}table.append(cg);
+ const thead=el('thead'),tr=el('tr');tr.append(el('th','','День'),el('th','','Пара'));for(const g of gs)tr.append(el('th','',display('groups',g)));thead.append(tr);table.append(thead);const tbody=el('tbody');
+ rows.forEach((r,i)=>{const tr=el('tr');if(!i||rows[i-1].day!==r.day){let n=1;while(rows[i+n]?.day===r.day)n++;const td=el('td','day',dayNames[r.day]);td.rowSpan=n;const date=dateFor(w,r);if(date)td.append(el('div','time',date));tr.append(td)}
+ const pair=el('td','pair',String(r.slot));if(prefs.showTimes&&r.time)pair.append(el('div','time',r.time));tr.append(pair);
+ for(const ls of r.cells){const td=el('td');for(const l of ls){const cell=el('div','lesson');let subj=l.subject||'—';if(l.subgroup>0&&!/подгрупп/i.test(subj))subj+=' ('+l.subgroup+' подгр.)';cell.append(el('div','subject',subj));
+ const detail=[];if(prefs.showTeachers&&l.teachers.length)detail.push(l.teachers.map(x=>display('teachers',x)).join(', '));if(prefs.showRooms&&l.rooms.length)detail.push(l.rooms.map(x=>display('rooms',x)).join(', '));if(detail.length)cell.append(el('div','detail',detail.join(' · ')));if(prefs.showTimes&&r.multiple&&(l.start||l.end))cell.append(el('div','time',[l.start,l.end].filter(Boolean).join('–')));td.append(cell)}tr.append(td)}tbody.append(tr)});
+ table.append(tbody);body.append(table);const footer=el('div','sheetFoot');footer.append(el('span','','Неделя '+w.number),el('span','pageNo',prefs.pageNumbers?'Лист 000 / 000':''));body.append(footer);sheet.append(body);wrap.append(sheet);return {wrap,sheet,body}
+}
+function fitSheets(w,gs,rows){
+ if(!rows.length)return;
+ const page=makeSheet(w,gs,rows);$('sheets').append(page.wrap);
+ const available=page.sheet.clientHeight-2*prefs.margin*96/25.4;
+ const tooTall=page.body.getBoundingClientRect().height>available-2;
+ if(tooTall&&(rows.length>1||gs.length>1)){
+ page.wrap.remove();
+ if(rows.length>1){let cut=Math.floor(rows.length/2);const boundaries=rows.map((r,i)=>i&&r.day!==rows[i-1].day?i:0).filter(Boolean);if(boundaries.length)cut=boundaries.reduce((a,b)=>Math.abs(a-cut)<=Math.abs(b-cut)?a:b);fitSheets(w,gs,rows.slice(0,cut));fitSheets(w,gs,rows.slice(cut))}
+ else {const mid=Math.ceil(gs.length/2);for(const [a,b] of [[0,mid],[mid,gs.length]])fitSheets(w,gs.slice(a,b),rows.map(r=>({...r,cells:r.cells.slice(a,b)})))}
+ return;
+ }
+ if(tooTall)overflow++;const z=prefs.zoom/100;page.wrap.style.width=page.sheet.offsetWidth*z+'px';page.wrap.style.height=page.sheet.offsetHeight*z+'px';page.sheet.style.transform='scale('+z+')';
+}
+function render(){
+ clearTimeout(renderTimer);if(mode!=='preview')return;
+ $('sheets').replaceChildren();$('layoutWarning').textContent='';overflow=0;
+ const {w,h}=sizes();$('pageCSS').textContent='@page{size:'+w+'mm '+h+'mm;margin:0}';
+ $('empty').hidden=weeks.length>0;
+ if(!weeks.length){$('summary').textContent='';return}
+ const gs=info.names.groups.filter(g=>selection.has(g));const selected=weeks.slice(from,to+1);
+ if(!gs.length){$('summary').textContent='Выберите группы слева.';return}
+ for(const w of selected){
+ const idx=indexWeek(w),days=[...new Set(w.groups.flatMap(g=>g.days.map(d=>d.day)))].sort((a,b)=>a-b);
+ for(const groupSet of chunks(gs.filter(g=>idx.has(g)),prefs.groupsPer))for(const daySet of chunks(days,prefs.daysPer))fitSheets(w,groupSet,rowPlan(idx,groupSet,daySet))
+ }
+ const count=$('sheets').children.length;
+ if(prefs.pageNumbers)[...$('sheets').querySelectorAll('.pageNo')].forEach((n,i)=>n.textContent='Лист '+(i+1)+' / '+count);
+ $('summary').textContent=selected.length+' нед. · '+gs.length+' групп · '+count+' листов · '+prefs.paper+' / '+(prefs.orientation==='landscape'?'альбомная':'книжная')+' · '+info.total+' занятий в исходном файле';
+ if(!count)$('layoutWarning').textContent='В выбранном диапазоне нет строк для печати.';
+ if(overflow)$('layoutWarning').textContent='Не помещается листов: '+overflow+'. Уменьшите шрифт, поля или выберите более крупный формат. Печать заблокирована до устранения переполнения.';
+}
+function queueRender(){clearTimeout(renderTimer);renderTimer=setTimeout(render,180)}
+function printNow(){if(!ready)return;if(mode!=='preview')switchMode('preview');else render();if(!$('sheets').children.length||overflow){status('Нет готовых листов или обнаружено переполнение',true);return}window.print()}
+function download(){const payload={format:'eduprint-settings',version:1,prefs,aliases};const url=URL.createObjectURL(new Blob([JSON.stringify(payload,null,2)],{type:'application/json'}));const a=el('a');a.href=url;a.download='eduprint-settings.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),2000)}
+async function loadPrefs(raw){if(raw?.format!=='eduprint-settings'||raw.version!==1)throw Error('Не поддерживается формат настроек');prefs=cleanPrefs(raw.prefs);aliases=cleanAliases(raw.aliases);sync();if(mode==='dict')renderDict();else render();await save()}
+function changeRange(id){if(id==='fromWeek'){from=Number($(id).value);if(to<from)to=from}else{to=Number($(id).value);if(from>to)from=to}$('fromWeek').value=from;$('toWeek').value=to;queueSave();queueRender()}
+for(const id of ['fromWeek','toWeek'])$(id).onchange=()=>changeRange(id);
+for(const k of fields)$(k).onchange=()=>{const v=$(k).type==='checkbox'?$(k).checked:$(k).value;prefs=cleanPrefs({...prefs,[k]:v});$(k).value=typeof prefs[k]==='boolean'?$(k).value:prefs[k];queueSave();queueRender()};
+$('groupSearch').oninput=renderGroups;$('allGroups').onclick=()=>{selection=new Set(info.names.groups);renderGroups();queueSave();queueRender()};$('noGroups').onclick=()=>{selection.clear();renderGroups();queueSave();queueRender()};$('filteredGroups').onclick=()=>{selection=new Set(visibleGroups());renderGroups();queueSave();queueRender()};
+$('previewBtn').onclick=()=>switchMode('preview');$('dictBtn').onclick=()=>switchMode('dict');$('dictSearch').oninput=renderDict;for(const b of document.querySelectorAll('[data-dict]'))b.onclick=()=>{dictKind=b.dataset.dict;$('dictSearch').value='';renderDict()};
+$('clearAliases').onclick=()=>{if(confirm('Сбросить все замены в разделе «'+dictNames[dictKind]+'»?')){aliases[dictKind]={};queueSave();renderDict()}};
+$('resetApproval').onclick=()=>{prefs.approval=defaultApproval;$('approval').value=defaultApproval;queueSave();queueRender()};
+$('collapse').onclick=()=>{$('app').classList.toggle('collapsed');$('collapse').setAttribute('aria-expanded',String(!$('app').classList.contains('collapsed')))};
+for(const id of ['importBtn','emptyImport'])$(id).onclick=()=>{if(ready)$('file').click()};$('file').onchange=()=>{const f=$('file').files[0];$('file').value='';importSchedule(f)};
+$('importPrefs').onclick=()=>$('prefsFile').click();$('prefsFile').onchange=async()=>{try{const f=$('prefsFile').files[0];if(f)await loadPrefs(JSON.parse(await f.text()))}catch(e){status('Ошибка импорта настроек: '+e.message,true)}finally{$('prefsFile').value=''}};
+$('saveBtn').onclick=save;$('exportBtn').onclick=download;$('printBtn').onclick=$('printTop').onclick=printNow;$('refresh').onclick=()=>mode==='preview'?render():renderDict();
+try{document.documentElement.dataset.theme=localStorage.getItem('eduproject:eduprint:theme')||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light')}catch{}
+$('theme').onclick=()=>{const root=document.documentElement;root.dataset.theme=root.dataset.theme==='dark'?'light':'dark';try{localStorage.setItem('eduproject:eduprint:theme',root.dataset.theme)}catch{}};
+document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s'){e.preventDefault();save()}if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='p'){e.preventDefault();printNow()}});
+document.addEventListener('dragenter',e=>{if(e.dataTransfer?.types.includes('Files')){e.preventDefault();dragDepth++;$('drop').hidden=false}});
+document.addEventListener('dragover',e=>{if(e.dataTransfer?.types.includes('Files'))e.preventDefault()});
+document.addEventListener('dragleave',e=>{if(--dragDepth<=0){dragDepth=0;$('drop').hidden=true}});
+document.addEventListener('drop',e=>{if(e.dataTransfer?.files.length){e.preventDefault();dragDepth=0;$('drop').hidden=true;importSchedule(e.dataTransfer.files[0])}});
+(async()=>{try{db=await openDB();const [stored,settings]=await Promise.all([readDB('schedule'),readDB('settings')]);if(stored){weeks=stored.weeks;sourceName=stored.sourceName;info=collect(weeks)}if(settings){prefs=cleanPrefs(settings.prefs);aliases=cleanAliases(settings.aliases);selection=new Set((settings.selection??info.names.groups).filter(x=>info.names.groups.includes(x)));from=settings.from;to=settings.to}else selection=new Set(info.names.groups);status('Локальная база открыта')}catch(e){status('IndexedDB недоступна: '+e.message,true)}finally{ready=true;sync();render()}})();
+</script></body></html>

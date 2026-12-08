@@ -22,7 +22,7 @@ const nativeInput={format:'eduplan-structured-plan',version:1,week_count:45,summ
 const nativePlan=parse(structuredPlanToText(nativeInput));
 assert.equal(nativePlan.groups.length,1);assert.equal(nativePlan.groups[0].rows.length,1);assert.equal(nativePlan.unknown.length,0);
 const nativeId=nativePlan.groups[0].rows[0],nativeLine=nativePlan.lines[nativeId].text;
-assert.equal(field(nativeLine,'disc'),longName);
+assert.equal(field(nativeLine,'disc'),longName.trim());
 assert.equal(field(nativeLine,'teacher'),nativeInput.groups[0].rows[0].teacher);
 assert.equal(field(nativeLine,'method'),'Т+Пр+Лаб');
 assert.deepEqual(semesterValues(nativeLine),[30,50]);

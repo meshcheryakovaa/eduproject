@@ -46,6 +46,27 @@ const p={groups:[{header:0,name:'A',rows:[1,2],totals:[3]},{header:4,name:'B',ro
   mockRow('Иванов И.И.-2','430',[ [0,9] ])
 ]};
 const before=JSON.stringify(p);
+const baseline=p.lines.map(l=>l.text);
+const d=collectDirtyNav(p,baseline,new Set([1]));
+assert.equal(d.group.get(0).size,1);
+assert.equal(d.group.has(1),false);
+assert.equal(d.teacher.get('иванов и.и.').size,1);
+assert.equal(d.room.get('43').size,1);
+assert.equal(d.room.has('44'),false);
+const old=p.lines[1].text;
+p.lines[1].text=setField(setField(old,'teacher','Петров П.П.'),'room','44');
+const moved=collectDirtyNav(p,baseline,new Set([1]));
+assert.equal(moved.teacher.has('иванов и.и.'),true);
+assert.equal(moved.teacher.has('петров п.п.'),true);
+assert.equal(moved.room.has('43'),true);
+assert.equal(moved.room.has('44'),true);
+p.lines[1].text=old;
+assert.equal(collectDirtyNav(p,baseline,new Set()).teacher.size,0);
+assert.equal(collectDirtyNav(p,baseline,new Set(),true).group.size,2);
+assert.equal(collectDirtyNav(p,baseline,new Set(),true).teacher.size,3);
+assert.equal(collectDirtyNav(p,baseline,new Set(),false,[5]).room.has('44'),true);
+assert.equal(collectDirtyNav(p,baseline,new Set([0,3])).group.get(0).size,2);
+assert.equal(collectDirtyNav(p,baseline,new Set([0,3])).teacher.size,0);
 for(const g of p.groups)g.warnings=new Set();
 p.groups[0].warnings.add(0);p.unknown=[4];
 const issues=collectPlanIssues(p,(i,w)=>i===1&&w===0?{allowed:false,label:'Каникулы'}:null);

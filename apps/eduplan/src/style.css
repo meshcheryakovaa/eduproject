@@ -217,3 +217,10 @@ input.grid-unsaved{box-shadow:inset 0 0 0 2px #d97706}
 .issue-source-target{background:#eebd553c;outline:1px solid #c9973e}
 #table tbody td.issue-target{animation:issue-cell-flash 1.8s ease-out}
 @keyframes issue-cell-flash{0%,30%{box-shadow:inset 0 0 0 3px #f59e0b;background:#ffca6266!important}100%{box-shadow:none}}
+
+/* Unsaved indicators in each navigation list. */
+.side .group .nav-dirty-dot{flex:0 0 7px;width:7px;min-width:7px;height:7px;margin-top:5px;border-radius:50%;background:#e58a16;box-shadow:0 0 0 1px #bc6e12}
+.side .group .nav-dirty-dot[hidden]{display:none!important}
+.side .all-groups.nav-has-unsaved{position:relative;padding-left:17px}
+.side .all-groups.nav-has-unsaved::before{content:'';position:absolute;left:6px;top:50%;transform:translateY(-50%);width:7px;height:7px;border-radius:50%;background:#e58a16;box-shadow:0 0 0 1px #bc6e12}
+[data-theme=dark] .side .group .nav-dirty-dot,[data-theme=dark] .side .all-groups.nav-has-unsaved::before{background:#ffad42;box-shadow:0 0 0 1px #bb7a29}
